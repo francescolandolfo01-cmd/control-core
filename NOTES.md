@@ -1023,3 +1023,50 @@ Giornata ridotta (colloquio).
 - Fallimento apposta senza P terminale (u₀ ≈ 1.977 invece di 4.161): lun 30.
 
 **Domani**: lunedì 30 (3 h): ciclo chiuso e fallimento apposta, poi teoria MPC sparso vs condensato e API C di OSQP.
+
+## 2026-11-30 (lun) · S6 (recupero S5)
+
+**Fatto**
+- Ripasso a memoria: `fix30.cpp` (`const` mancante con `override`, `;` dopo `m_umax{}`, `return u;` finale) → `2 -2 1.5`; `pred30.py` (vista: `[1. 9. 2. 2.]`; `kron` → `[[2. 0.] [0. 2.]]`); `grep 'def test_' tests_py/*.py | wc -l` = 16; `grep -l 'import osqp' python/ccref/*.py` (con indizio: un solo comando, senza `wc`); `git log -S 'raise_error' --oneline -- python/ccref/mpc.py` → `a8d3771`; `~/git-lab/cached-30`: `echo "build/" > .gitignore` + `git rm -r --cached build` + commit (comandi dati da Claude) → `ls-files` = `.gitignore`, `a.py`, `out.o` ancora sul disco.
+- `main` aggiornato al README modificato dal sito (`2a845e1`), `feat/mpc-ref` cancellato, branch `feat/mpc-closed-loop`.
+- `simulate_mpc_box`: `setup` una volta, `update(q=F @ x)` a ogni passo, u₀ applicato e resto scartato. `test_closed_loop_box` (250 passi): forma (251, 4), |U| ≤ 2, U[0] = 2, ‖x₂₅₀‖ = 7.49e-3, 8 ingressi saturi.
+- Fallimento apposta con Q come costo terminale: u₀ = 1.977042 invece di 4.16098 (scarto 2.18), fallisce solo `test_unconstrained_first_input_is_lqr`.
+- OSQP *Examples → MPC*: costruzione di P_qp, q, Ax, Bu, Aeq, Aineq spiegata da Claude con N = 2; 3 domande (risposte date da Claude).
+- `mpc_box_osqp_sparse` = condensato entro 2.5e-9 (`test_sparse_matches_condensed`), U₈ = 1.68797698. `pytest`: 6 passed in `test_mpc.py`.
+
+**Concetti chiave**
+- Orizzonte mobile: a ogni passo si risolve il QP, si applica solo u₀ e si scarta il resto. Condensato: H fissa, cambia solo q = F x(t) → `setup` una volta, `update(q=…)`.
+- Sparso: z = [x₀…x_N; u₀…u_{N−1}] (104 variabili con N = 20), P_qp = 2·blkdiag(Q, …, Q, P, R, …, R), q = 0. Dinamica come uguaglianze: −x₀ = −x̄₀ e A xₖ − xₖ₊₁ + B uₖ = 0 (l = u). A_eq = [kron(I_{N+1}, −I) + kron(I_{N+1}^{(−1)}, A), kron([0; I_N], B)]. Nel ciclo cambiano solo `l[:nx]` = `u[:nx]` = −x, non q.
+- Condensato: gli stati sono eliminati a mano (X = S_x x₀ + S_u U), quindi x₀ entra nel costo come termine lineare q = F x₀. Sparso: gli stati sono variabili, x₀ entra nei vincoli.
+- Crescita con N: condensato H densa, Nnᵤ(Nnᵤ + 1)/2 non-zeri (210 → 820 da N = 20 a 40), fattorizzazione ∝ (Nnᵤ)³. Sparso: P_qp 5N + 10 (110 → 210), A_qp 20N + 4 (404 → 804), lineari.
+- Senza P terminale = DARE il costo è troncato a N passi e u₀ ≠ −Kx₀.
+- `.gitignore` non tocca i file già tracciati: `git rm -r --cached build` li toglie dall'indice e li lascia sul disco.
+
+**Da rivedere**
+
+*Python / NumPy*
+- `np.zeros(n)` = vettore, `np.zeros((n, m))` = matrice; somma delle lunghezze per un vettore concatenato.
+- Tupla di un elemento: `(20,)`; `(20)` è il numero 20.
+- `.shape` è un attributo, senza `()` (`'tuple' object is not callable`).
+- `==` confronta, `=` assegna (`SyntaxError` dentro `assert`).
+- Norma: `np.linalg.norm(v)`; gli array non hanno `.norm()`.
+- Array 1-D: un solo indice (`res.x[0]`, slice `res.x[i:]`); `res.x[0, 1]` → `IndexError`.
+- I metodi che modificano sul posto (`prob.update`) restituiscono `None`: niente `prob = …`.
+- Prefissi: matrici sparse con `sparse.` (`sparse.kron`, `sparse.eye`, `sparse.block_diag`), vettori con `np.` (`np.hstack`, `np.ones`); `sparse.hstack` su vettori dà una matrice 1×n.
+- `for …:` con i due punti (seconda volta); `return` finale (terza volta in Python).
+- Copiando da un'altra funzione si porta dietro codice e nomi che lì non esistono (ciclo, `F`, `U`, `X`): copia-incolla dei nomi (sesta volta).
+- Indentazione: 4 spazi per livello, anche sotto `if` prima di `raise`.
+
+*C++*
+- `const` dopo le parentesi fa parte della firma: senza, `override` non trova la funzione e la derivata resta astratta.
+- `;` dopo un membro con `{}`: l'errore compare sulla riga dopo.
+
+*Shell*
+- Contare = `grep … | wc -l`; elencare i file = solo `grep -l` (un comando).
+- Chiudere il terminale non perde file né stato di Git; si rifanno solo `cd` e `source .venv/bin/activate`.
+
+*Git*
+- `.gitignore` + `git rm -r --cached DIR` per smettere di tracciare una cartella già committata.
+- Dopo una modifica dal sito: `git switch main`, `git pull`, poi `git switch -c` per il branch nuovo.
+
+**Domani**: martedì 1/12, OSQP C da sorgente con CMake, MPC condensato in C++ in control-core (Eigen, nessuna allocazione nel loop) con test contro `ccref`, benchmark condensato vs sparso.
