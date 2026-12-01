@@ -1070,3 +1070,56 @@ Giornata ridotta (colloquio).
 - Dopo una modifica dal sito: `git switch main`, `git pull`, poi `git switch -c` per il branch nuovo.
 
 **Domani**: martedì 1/12, OSQP C da sorgente con CMake, MPC condensato in C++ in control-core (Eigen, nessuna allocazione nel loop) con test contro `ccref`, benchmark condensato vs sparso.
+
+## 2026-12-01 (mar) · S6 (recupero S5)
+
+Giornata corta (inizio a mezzogiorno): box QP su OSQP in C++ spostato a mercoledì 2/12.
+
+**Fatto**
+- Ripasso a memoria: `pred01.cpp` → `20 6` / `1 -1 0` (previsto `1` per `has_value()` dell'optional vuoto); spiegazione di `std::nullopt` (detto "class function template" e "situazioni che i puntatori non gestiscono", corretta). `pred01.py`: `(3, 1)` invece di `(3,)`, il resto giusto; `'tuple' object is not callable` proposto con `s.shape` (è `a.shape()`). Shell: `grep -r -l` sulle cartelle prende anche i `.pyc` di `__pycache__`; contare con `grep … | wc -l` = 6 dopo `grep -l … | wc -l` = 1. `~/git-lab/cached-01`: `.gitignore` con `*.so` + `git rm --cached` + commit, al primo colpo. Flusso reale: `git pull` lanciato in `cached-01` (nessun remoto), `git log` senza `main`, `feat/mpc-closed-loop` già cancellato, `switch -c feat/mpc-cpp` ok.
+- Teoria: OSQP C interface, sorgenti, CSC (Wikipedia), learncpp 15.4 + 4 domande: `p` del CSC capito dopo l'esempio 3×3 (esercizio [0 5; 6 7] giusto al primo colpo), triangolo superiore e `&solver` spiegati da Claude, distruttore giusto (mancava "alla `}`").
+- OSQP v1.0.0 da sorgente in `~/osqp`, installato in `/usr/local`. In v1.0.0 la funzione è `OSQPCscMatrix_set_data` (non `csc_set_data`, errore del piano), trovata con `grep` sull'header. `~/cpp-lab/osqp-01/demo.cpp`: con `Pp = {0, 2, 3}` → `0.667 0.333 maximum iterations reached`; con `Pp = {0, 1, 3}` → `0.301376 0.698396 solved` (eps 1e-3), `0.3 0.7` con eps 1e-9.
+- Pro Git 3.6 Rebasing + 3 domande (1 e 2 giuste; 3: `branch -d` confuso con `switch -d`). `~/git-lab/rebase-01` al primo colpo: `feature work` da `b6b89fc` a `8f15807`, merge fast-forward, storia lineare.
+- `include/control_core/mpc_condensed.h`: `CondensedMpc<Nx, Nu, N>` (S_x, S_u, Q̄, R̄ locali nel costruttore; `m_H`, `m_F`; `unconstrained` con `ldlt`). `tests/test_mpc_condensed.cpp`: U(0) = 4.1609798703603058 = −(Kx₀)(0) (Python 4.160979870360416, tol 1e-9), H simmetrica. `ctest`: 29/29. Fallimento apposta con Q terminale: U(0) = 1.9770416724762487 (come Python), fallisce solo `UnconstrainedFirstInputIsLqr`.
+
+**Concetti chiave**
+- CSC m×n: `x` = non-zeri in fila colonna per colonna (come `nonzeros(M)` in MATLAB), `i` = riga di ognuno, `p[j]` = posizione in `x` dove inizia la colonna j; `p[0] = 0`, `p[n] = nnz` (n+1 elementi), non-zeri della colonna j = `p[j+1] − p[j]`. A OSQP si passa triu(P) perché P è simmetrica.
+- MPC condensato: blocco riga r ↔ x_{r+1}, blocco colonna j ↔ u_j. S_x(0) = A, S_x(r) = A·S_x(r−1); S_u(r, r) = B, S_u(r, j) = A·S_u(r−1, j) per j < r, 0 sopra la diagonale. Q̄ = blkdiag(Q, …, Q, P), R̄ = blkdiag(R, …, R), H = 2(S_uᵀQ̄S_u + R̄), F = 2S_uᵀQ̄S_x, U* = −H⁻¹Fx₀. H non dipende da x₀.
+- API C: `osqp_setup(&solver, …)` riceve l'indirizzo del puntatore perché deve scrivere nella **mia** variabile (per valore cambierebbe una copia), non per il costo. Distruttore = automatico alla `}` (anche con `return` anticipato) → posto giusto per `osqp_cleanup` (RAII).
+- OSQP si ferma a `eps_abs`/`eps_rel` (default 1e-3): `solved` non vuol dire precisione di macchina. `maximum iterations reached` con dati sbagliati = controllare prima il CSC.
+- Rebase = ricrea i commit sopra una base nuova: l'hash cambia perché dipende anche dal genitore. Mai rebase di commit già condivisi. Dopo il rebase `main` è antenato di `feature` → merge fast-forward, nessun commit di merge.
+
+**Da rivedere**
+
+*C++ / Eigen*
+- In un `if`, `==` confronta, `=` assegna (`if (r = 0)`: ciclo infinito + `suggest parentheses`).
+- Due casi alternativi: `if { … } else { … }`; senza `else` la seconda riga gira sempre (blocco r − 1 con r = 0).
+- Le istruzioni stanno nel corpo di una funzione o di un costruttore, mai direttamente nel namespace.
+- Una variabile del `for(int r…)` esiste solo dentro quel `for`.
+- Metodo `H()` ≠ membro `m_H`: nel costruttore si assegna il membro.
+- Membro `const` = solo lista di inizializzazione; se calcolato nel corpo del costruttore non può essere `const`.
+- Stato = colonna `<Nx, 1>`, guadagno = riga `<Nu, Nx>`; copiando una dichiarazione controllare le dimensioni del tipo (`x0` e `U` dichiarati 1×4).
+- Errori Eigen: cercare `required from here` sul proprio file; il nome dell'assert (`MIXED_…_SIZES`, `INVALID_…_PRODUCT`) dice cosa, `Dst`/`Src` con quali dimensioni.
+- I valori di riferimento valgono solo con lo stesso setup (θ₀ = 0.1, non 1.0).
+- `std::optional`: `value_or(x)` restituisce x se vuoto ⇔ `has_value()` = `false` → `cout` stampa `0`.
+- `;` dopo una dichiarazione (`mpc(…)`): l'errore compare sulla riga dopo.
+
+*CSC*
+- `Pp` si calcola sulla matrice passata davvero (triu(P)), non su P intera.
+
+*Python / NumPy*
+- `np.zeros(n)` → forma `(n,)` (1-D, a differenza di MATLAB); `(n, 1)` è una matrice colonna.
+- Attributo (`.shape`) senza `()`, metodo con `()`; "not callable" = `()` dopo qualcosa che non è una funzione.
+
+*Shell*
+- Contare righe = `grep … | wc -l` (senza `-l`); file = `grep -l`. `-r` solo con una cartella; con `__pycache__` meglio il glob `*.py` (quarta volta).
+- `nano` non crea le cartelle: prima `mkdir -p` e `cd`.
+
+*Git*
+- Guardare nel prompt in che repo sono prima di `git pull` (`~/git-lab` = solo locale, nessun remoto).
+- Verificare un commit in main: `git log --oneline main | grep '…'`, con `main`.
+- `switch -d` = detach; `branch -d` / `-D` = cancella (`-D` forza). Dopo "Rebase and merge" gli hash in main sono nuovi → `-d` dice `not fully merged` → verifica con il messaggio e `-D`.
+
+**Consolidati**: `rm --cached` con `.gitignore`, rebase + fast-forward.
+
+**Domani**: mercoledì 2/12, `BoxQpOsqp<Nz>` (CSC di triu(H) e di I, `osqp_cleanup` nel distruttore, opzione CMake `CONTROL_CORE_WITH_OSQP`) con test u_max = 10 → senza vincoli, u_max = 2 → U(0) = 2, U(8) = 1.68797697; poi ciclo chiuso senza allocazioni e benchmark.
