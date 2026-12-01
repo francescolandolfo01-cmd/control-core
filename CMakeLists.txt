@@ -49,6 +49,10 @@ if(BUILD_TESTING)
   target_link_libraries(test_leso PRIVATE control_core GTest::gtest_main)
   target_compile_options(test_leso PRIVATE -Wall -Wextra -Wpedantic -Werror)
   gtest_discover_tests(test_leso)
+  add_executable(test_mpc_condensed tests/test_mpc_condensed.cpp)
+  target_link_libraries(test_mpc_condensed PRIVATE control_core GTest::gtest_main)
+  target_compile_options(test_mpc_condensed PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  gtest_discover_tests(test_mpc_condensed)
 endif()
 
 
