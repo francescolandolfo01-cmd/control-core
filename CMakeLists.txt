@@ -62,6 +62,9 @@ if(BUILD_TESTING)
     # target_compile_options: come test_mpc_condensed
     target_compile_options(test_mpc_osqp PRIVATE -Wall -Wextra -Wpedantic -Werror)
     gtest_discover_tests(test_mpc_osqp)
+    add_executable(bench_mpc_osqp bench/bench_mpc_osqp.cpp)
+    target_link_libraries(bench_mpc_osqp PRIVATE control_core osqp::osqpstatic)
+    target_compile_options(bench_mpc_osqp PRIVATE -Wall -Wextra -Wpedantic -Werror)
   endif()
 endif()
 
