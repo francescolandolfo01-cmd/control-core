@@ -59,8 +59,6 @@ TEST(BoxQpOsqp, LooseBoundMatchesUnconstrained)
 
 TEST(BoxQpOsqp, TightBoundSaturates)
 {
-    // stesso setup, ma u_max = 2.0
-    // ASSERT_TRUE(qp.solve(q));
     Eigen::Matrix<double, 4, 4> Ad;
     Eigen::Matrix<double, 4, 1> Bd;
     Eigen::Matrix<double, 4, 4> Q;
@@ -86,4 +84,62 @@ TEST(BoxQpOsqp, TightBoundSaturates)
     EXPECT_NEAR(qp.solution()(0), 2, 1e-6);
     EXPECT_NEAR(qp.solution()(8), 1.68797697, 1e-6);
     EXPECT_LT(qp.solution().cwiseAbs().maxCoeff(), 2.0 + 1e-6);
+}
+
+TEST(BoxQpOsqp, ClosedLoopBox)
+{
+    // setup identico a TightBoundSaturates (u_max = 2.0), stesso x0 = (0, 0, 0.1, 0)
+    Eigen::Matrix<double, 4, 4> Ad;
+    Eigen::Matrix<double, 4, 1> Bd;
+    Eigen::Matrix<double, 4, 4> Q;
+    Eigen::Matrix<double, 1, 1> R;
+    setupCartPole(Ad, Bd, Q, R);
+
+    Eigen::Matrix<double, 4, 4> P;
+    Eigen::Matrix<double, 1, 4> K;
+
+    bool ok = control_core::dlqr<4, 1>(Ad, Bd, Q, R, 100000, 1e-12, P, K);
+    ASSERT_TRUE(ok);
+    control_core::CondensedMpc<4, 1, 20> mpc(Ad, Bd, Q, R, P);
+    Eigen::Matrix<double, 4, 1> x0 = Eigen::Matrix<double, 1, 4>::Zero();
+    x0 << 0.0, 0.0, 0.1, 0.0;
+    control_core::BoxQpOsqp<20> qp(mpc.H(), 2.0);
+    Eigen::Matrix<double, 4, 1> x = x0;
+
+    Eigen::Matrix<double, 20, 1> q = Eigen::Matrix<double, 20, 1>::Zero();
+    int n_sat{0};
+    double u_first{0.0};
+    // PRIMA del ciclo:
+    //   x  = x0                    (Eigen::Matrix<double, 4, 1>)
+    //   q                          (Eigen::Matrix<double, 20, 1>)
+    //   int n_sat{0};   double u_first{0.0};
+
+    // ciclo k = 0 … 249:
+    //   q = F x
+    //   ASSERT_TRUE(qp.solve(q));
+    //   u = solution()(0)          ← si applica SOLO il primo ingresso
+    //   se k == 0 → u_first = u
+    //   EXPECT_LE(|u|, 2.0 + 1e-6)          (std::abs)
+    //   se |u| > 2.0 - 1e-6 → ++n_sat
+    //   x = Ad x + Bd u            ← Bd è 4×1, u è uno scalare
+
+    for(int k{0}; k<250; ++k)
+    {
+        q = mpc.F()*x;
+        ASSERT_TRUE(qp.solve(q));
+        double u{ qp.solution()(0) };
+        if(k == 0)
+            u_first = u;
+        EXPECT_LE(std::abs(u), 2.0 + 1e-6);
+        if(std::abs(u) > 2.0 - 1e-6)
+            ++n_sat;
+        x = Ad*x + Bd*u;
+    }
+    // DOPO il ciclo:
+    //   u_first = 2                tolleranza 1e-6
+    EXPECT_NEAR(u_first, 2, 1e-6);
+    //   n_sat = 8                  (EXPECT_EQ)
+    EXPECT_EQ(n_sat, 8);
+    //   x.norm() = 7.490646654e-3  tolleranza 1e-6
+    EXPECT_NEAR(x.norm(), 7.490646654e-3, 1e-6);
 }
