@@ -1123,3 +1123,63 @@ Giornata corta (inizio a mezzogiorno): box QP su OSQP in C++ spostato a mercoled
 **Consolidati**: `rm --cached` con `.gitignore`, rebase + fast-forward.
 
 **Domani**: mercoledì 2/12, `BoxQpOsqp<Nz>` (CSC di triu(H) e di I, `osqp_cleanup` nel distruttore, opzione CMake `CONTROL_CORE_WITH_OSQP`) con test u_max = 10 → senza vincoli, u_max = 2 → U(0) = 2, U(8) = 1.68797697; poi ciclo chiuso senza allocazioni e benchmark.
+
+## 2026-12-02 (mer) · S6 (recupero S5)
+
+**Fatto**
+- Extra sera 1/12: branch `feat/mpc-osqp`, primo ciclo CSC di triu(H) in `mpc_osqp.h`.
+- Ripasso a memoria: rifatto per sbaglio `fix28.cpp` (`fix02.cpp` saltato); `pred02.cpp` → `4 -1` / `1 0` giusto (`4.0` invece di `4`: solo formato); `pred02.py` giusto (`(3,)`, `(3, 1)`; virgola in più nel `print`); `grep 'TEST(' tests/*.cpp | wc -l` = 29; `grep -r -l 'osqp' python/ccref/*.py` (`-r` superfluo); `git switch main | git log -S 'condensed'` (10 righe) → `git log --oneline main | grep 'condensed'` = 5 dopo la spiegazione; `rebase-01`: `git switch -d HEAD~1` (con indizio), `git rm` proposto per un branch → `git branch -d feature` (`was 8f15807`).
+- learncpp 14.14 (copy constructor, `= delete`) + 16.2 (`v(n)` vs `v{n}`) + 3 domande: 1 a metà (doppio `osqp_cleanup` spiegato da Claude), 2 giusta (mancava "1 elemento che vale 10"), 3 spiegata da Claude.
+- `feat/mpc-osqp` era già allo stesso commit di `main` (`9303e2c`): rebase non necessario.
+- `include/control_core/mpc_osqp.h`: `BoxQpOsqp<Nz>` con CSC di triu(H) e di I e q, l, u locali al costruttore; `m_flag = osqp_setup(&m_solver, …)` una volta; `solve(q)` = `osqp_update_data_vec` + `osqp_solve` + controllo `status_val`; `solution()`; `osqp_cleanup` nel distruttore; copia e assegnazione `= delete`. File riordinato da Claude dopo gli errori di struttura.
+- CMake: opzione `CONTROL_CORE_WITH_OSQP` (OFF), `osqp::osqpstatic`, build in `build-osqp/` (`build-*/` in `.gitignore`).
+- `tests/test_mpc_osqp.cpp`: u_max = 10 → uguale a `unconstrained` entro 1e-6; u_max = 2 → z(0) = 2, z(8) = 1.68797697; `ClosedLoopBox` (250 passi): u₀ = 2, 8 saturi, ‖x₂₅₀‖ = 7.490646654e-3 come `ccref`. `ctest`: 32/32. Fallimento apposta con u_max = 1.5: u₀ = 1.4999999999, n_sat = 0 (soglia fissa 2), ‖x₂₅₀‖ = 1.09e-2.
+- Pro Git 7.5 Searching + 3 domande (1 in parte, 2 vaga, 3 quasi giusta). `git grep -n ldlt` (trova anche `NOTES.md`), `git grep -l OSQP` attuale vs `HEAD~5`, `-S 'ldlt'` = `-G 'ldlt'` (8 commit: `ldlt` sempre aggiunto). `git log -L :unconstrained:…` → `no match`.
+- learncpp 18.4 (`Timer`, `steady_clock`) + 3 domande (1 in parte, 2 sbagliata, 3 giusta).
+- Benchmark, 250 passi: C++ (solo `solve`) N = 20 media 18.9 µs / max 47.9 µs, N = 30 35.4 / 102.5 µs; Python (passo intero) N = 20 41.0 µs, N = 30 58.2 µs.
+
+**Concetti chiave**
+- QP del passo k: min ½UᵀHU + qₖᵀU, qₖ = F xₖ, −u_max ≤ U ≤ u_max; uₖ = U*(0), xₖ₊₁ = A_d xₖ + B_d uₖ. Con u_max grande il vincolo non è attivo → U* = −H⁻¹F xₖ.
+- `osqp_setup` alloca, copia i dati e fattorizza la KKT → una volta nel costruttore; nel ciclo solo `osqp_update_data_vec` (q) + `osqp_solve`, warm start dalla soluzione salvata nel solver; `osqp_cleanup` una volta nel distruttore. Cleanup dopo ogni `solve` → puntatore pendente; setup a ogni passo → rifattorizzazione e niente warm start.
+- CSC di triu(H) densa: per la colonna j le righe 0…j → nnz = Nz(Nz+1)/2 (210 con Nz = 20, 465 con 30); identità: x = 1, i[j] = j, p[j] = j, p[Nz] = Nz.
+- Classe che possiede un puntatore liberato nel distruttore: copia `= delete`, altrimenti due oggetti con lo stesso indirizzo → doppio free.
+- Eigen fisso sullo stack, limite 128 KB: Q̄ con N = 40 (160×160 double = 204 800 B) non compila; N = 30 (115 200 B) sì.
+
+**Da rivedere**
+
+*C++ / Eigen*
+- Firma con corpo senza `;`; le istruzioni solo dentro una funzione, mai nel corpo della classe; ogni funzione chiusa dalla sua `}` prima della successiva.
+- Un membro si dichiara solo in `private`; scrivere il tipo davanti nel costruttore (`OSQPSolver* m_solver{…}`) crea una locale che lo nasconde.
+- Copiando da una demo controllare ogni numero (dimensioni, nnz, m, n) e cosa va nel costruttore e cosa in `solve`.
+- Costanti senza virgolette: `OSQP_SOLVED`, non `"OSQP_SOLVED"`.
+- Salvare il valore restituito da `osqp_setup` (`m_flag`).
+- q, l, u per OSQP = vettori di lunghezza Nz, non scalari.
+- `std::vector<T> v(n)` = n elementi; `v{n}` = 1 elemento che vale n.
+- Variabile nuova = tipo alla prima assegnazione (`double u{ … }`, due volte oggi).
+- `ASSERT_*` / `EXPECT_*` solo nei test; in un programma `if` + messaggio + `return`.
+- `unused variable` con `-Werror` = manca il controllo che avevo in mente.
+- Dentro un template su N tutte le dimensioni dell'orizzonte con `N` (`BoxQpOsqp<20>` in `bench<N>` → `MIXED_SIZES` con N = 30).
+- `double` → `EXPECT_NEAR` con tolleranza; interi → `EXPECT_EQ`.
+- s → µs: × 1e6; la media si divide per il numero di campioni, il massimo no (massimo ≥ media).
+- `std::cout` stampa `4`, non `4.0`.
+- `Timer::elapsed()` = secondi dall'ultimo `reset()` (tempo di esecuzione, non di compilazione); `steady_clock` è monotono, `system_clock` si può spostare.
+
+*Python*
+- `print(a, b)` separa con uno spazio, non con una virgola.
+- `*` nel titolo di nano = file non salvato.
+
+*Shell*
+- `grep -r` solo con una cartella; con `*.py` basta `grep` / `grep -l` (quinta volta).
+- `|` passa il testo da un comando all'altro, non li mette in fila: due comandi vanno su due righe.
+
+*Git*
+- Titoli dei commit: `git log --oneline main | grep '…'`; `-S` cerca nel codice.
+- `git rm` = file; `git branch -d` = branch.
+- `git grep` = file tracciati, anche in un commit (`git grep X HEAD~5`); non vede non tracciati e ignorati.
+- `-S` = numero di occorrenze cambiato; `-G` = riga del diff che corrisponde alla regex.
+- `-L :nome:file` solo per funzioni non rientrate; per i metodi `-L '/regex/,+N:file'`. Percorso completo con estensione.
+
+**Rimandato**
+- `fix02.cpp`; benchmark condensato vs sparso; OSQP nella CI (la CI compila con l'opzione OFF).
+
+**Domani**: giovedì 3/12, CI con ASan/UBSan e clang-format, OSQP nella CI, release control-core v0.1.0; poi ROS 2 (pagina Concepts di Jazzy).
