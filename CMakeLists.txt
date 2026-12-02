@@ -53,6 +53,16 @@ if(BUILD_TESTING)
   target_link_libraries(test_mpc_condensed PRIVATE control_core GTest::gtest_main)
   target_compile_options(test_mpc_condensed PRIVATE -Wall -Wextra -Wpedantic -Werror)
   gtest_discover_tests(test_mpc_condensed)
+  option(CONTROL_CORE_WITH_OSQP "MPC con vincoli via OSQP" OFF)
+  if(CONTROL_CORE_WITH_OSQP)
+    find_package(osqp REQUIRED)
+    add_executable(test_mpc_osqp tests/test_mpc_osqp.cpp)
+    target_link_libraries(test_mpc_osqp PRIVATE control_core osqp::osqpstatic GTest::gtest_main)
+    # target_link_libraries: PRIVATE control_core, il target del punto 1, GTest::gtest_main
+    # target_compile_options: come test_mpc_condensed
+    target_compile_options(test_mpc_osqp PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    gtest_discover_tests(test_mpc_osqp)
+  endif()
 endif()
 
 
