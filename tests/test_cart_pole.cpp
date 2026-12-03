@@ -1,12 +1,13 @@
-#include <gtest/gtest.h> 
-#include <Eigen/Dense>
-#include <cmath>
 #include "control_core/cart_pole.h"
 #include "control_core/rk4.h"
+#include <Eigen/Dense>
+#include <cmath>
+#include <gtest/gtest.h>
 
 double cartPoleEnergy(const Eigen::Matrix<double, 4, 1>& x, const control_core::CartPoleParams& p)
 {
-    return 0.5*(p.M+p.m)*x(1)*x(1) + p.m*p.l*x(1)*x(3)*std::cos(x(2)) + 0.5*p.m*p.l*p.l*x(3)*x(3) + p.m*p.g*p.l*std::cos(x(2));
+    return 0.5 * (p.M + p.m) * x(1) * x(1) + p.m * p.l * x(1) * x(3) * std::cos(x(2)) +
+           0.5 * p.m * p.l * p.l * x(3) * x(3) + p.m * p.g * p.l * std::cos(x(2));
     // formula sopra, con x(1) = pdot, x(2) = theta, x(3) = thetadot
 }
 
@@ -86,8 +87,9 @@ TEST(CartPole, LinearizationMatchesFiniteDifference)
         Eigen::Matrix<double, 4, 1> xm{ x0 };
         xp(j) = xp(j) + eps;
         xm(j) = xm(j) - eps;
-        Eigen::Matrix<double, 4, 1> col{ (control_core::cartPoleDynamics(xp, u0, p)
-                                        - control_core::cartPoleDynamics(xm, u0, p)) / (2*eps) };
+        Eigen::Matrix<double, 4, 1> col{ (control_core::cartPoleDynamics(xp, u0, p) -
+                                          control_core::cartPoleDynamics(xm, u0, p)) /
+                                         (2 * eps) };
         An.col(j) = col;
     }
 
@@ -97,8 +99,9 @@ TEST(CartPole, LinearizationMatchesFiniteDifference)
     Eigen::Matrix<double, 1, 1> um{ u0 };
     up(0) = up(0) + eps;
     um(0) = um(0) - eps;
-    Eigen::Matrix<double, 4, 1> Bn{ (control_core::cartPoleDynamics(x0, up, p)
-                                - control_core::cartPoleDynamics(x0, um, p)) / (2 * eps) };
+    Eigen::Matrix<double, 4, 1> Bn{ (control_core::cartPoleDynamics(x0, up, p) -
+                                     control_core::cartPoleDynamics(x0, um, p)) /
+                                    (2 * eps) };
     // confronto elemento per elemento con due cicli for (i, j), EXPECT_NEAR tol 1e-6
     // poi un ciclo su i per B
     // 5. confronto
@@ -115,30 +118,27 @@ TEST(CartPole, LinearizationMatchesFiniteDifference)
 TEST(CartPole, EnergyConservedWithRk4)
 {
     control_core::CartPoleParams p{};
-    
+
     // x = [0; 0; 0.1; 0], u = 0, h = 1e-3
     Eigen::Matrix<double, 4, 1> x{ Eigen::Matrix<double, 4, 1>::Zero() };
-    x(2,0) = 0.1;
+    x(2, 0) = 0.1;
     Eigen::Matrix<double, 1, 1> u{ Eigen::Matrix<double, 1, 1>::Zero() };
     double h = 1e-3;
     // lambda f(x, u) che cattura p e chiama cartPoleDynamics(x, u, p)
-    auto f{
-    [p](const Eigen::Matrix<double, 4, 1>& x, const Eigen::Matrix<double, 1, 1>& u) -> Eigen::Matrix<double, 4, 1>
-    {
-        return control_core::cartPoleDynamics(x, u, p);
-    }
-   };
+    auto f{ [p](const Eigen::Matrix<double, 4, 1>& x,
+                const Eigen::Matrix<double, 1, 1>& u) -> Eigen::Matrix<double, 4, 1>
+            { return control_core::cartPoleDynamics(x, u, p); } };
     // tipo di ritorno esplicito -> Eigen::Matrix<double, 4, 1>
 
     // E0 = energia iniziale
-    double E0{cartPoleEnergy(x, p)};
-    for(int k{0}; k<1000; ++k)
+    double E0{ cartPoleEnergy(x, p) };
+    for (int k{ 0 }; k < 1000; ++k)
     {
-	x = control_core::rk4Step<4, 1>(f, x, u, h);
+        x = control_core::rk4Step<4, 1>(f, x, u, h);
     }
     // 1000 passi: x = rk4Step<4, 1>(f, x, u, h)
     // E1 = energia finale
-    double E1{cartPoleEnergy(x, p)};
+    double E1{ cartPoleEnergy(x, p) };
 
     EXPECT_NEAR(E1, E0, 1e-8);
 }
