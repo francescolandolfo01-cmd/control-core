@@ -6,6 +6,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y libeigen3-dev
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: git clone --depth 1 --branch v1.0.0 https://github.com/osqp/osqp.git /tmp/osqp
+      - run: cmake -S /tmp/osqp -B /tmp/osqp/build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build /tmp/osqp/build -j
+      - run: sudo cmake --install /tmp/osqp/build
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCONTROL_CORE_WITH_OSQP=ON
       - run: cmake --build build -j
       - run: ctest --test-dir build --output-on-failure
+
+  sanitize:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # gli stessi 5 passi di preparazione del job build (Eigen + 4 di OSQP)
+      - run: sudo apt-get update && sudo apt-get install -y libeigen3-dev
+      - run: git clone --depth 1 --branch v1.0.0 https://github.com/osqp/osqp.git /tmp/osqp
+      - run: cmake -S /tmp/osqp -B /tmp/osqp/build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build /tmp/osqp/build -j
+      - run: sudo cmake --install /tmp/osqp/build
+      # configura in build-asan: Debug, sanitizer ON, OSQP ON
+      # compila build-asan
+      # ctest su build-asan con --output-on-failure
+      - run: cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DCONTROL_CORE_SANITIZE=ON -DCONTROL_CORE_WITH_OSQP=ON
+      - run: cmake --build build-asan -j
+      - run: ctest --test-dir build-asan --output-on-failure
