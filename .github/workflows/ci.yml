@@ -30,3 +30,12 @@ jobs:
       - run: cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DCONTROL_CORE_SANITIZE=ON -DCONTROL_CORE_WITH_OSQP=ON
       - run: cmake --build build-asan -j
       - run: ctest --test-dir build-asan --output-on-failure
+
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang-format
+      - run: clang-format --dry-run --Werror include/control_core/*.h tests/*.cpp bench/*.cpp python/bindings/*.cpp
+      # run: installa clang-format con apt-get (come Eigen nel job build)
+      # run: clang-format --dry-run --Werror sugli stessi 4 gruppi di file del passo 2
