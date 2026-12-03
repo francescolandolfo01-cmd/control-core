@@ -2,8 +2,8 @@
 #define CONTROL_CORE_MPC_OSQP_H
 
 #include <Eigen/Dense>
-#include <vector>
 #include <osqp.h>
+#include <vector>
 
 namespace control_core
 {
@@ -20,11 +20,11 @@ public:
         std::vector<OSQPInt> Pi(nnz);
         std::vector<OSQPInt> Pp(Nz + 1);
 
-        int k{0};
-        for (int j{0}; j < Nz; ++j)
+        int k{ 0 };
+        for (int j{ 0 }; j < Nz; ++j)
         {
             Pp[j] = k;
-            for (int i{0}; i <= j; ++i)
+            for (int i{ 0 }; i <= j; ++i)
             {
                 Px[k] = H(i, j);
                 Pi[k] = i;
@@ -36,7 +36,7 @@ public:
         std::vector<OSQPFloat> Ax(Nz);
         std::vector<OSQPInt> Ai(Nz);
         std::vector<OSQPInt> Ap(Nz + 1);
-        for (int j{0}; j < Nz; ++j)
+        for (int j{ 0 }; j < Nz; ++j)
         {
             Ax[j] = 1.0;
             Ai[j] = j;
@@ -81,23 +81,20 @@ public:
         osqp_solve(m_solver);
         if (m_solver->info->status_val != OSQP_SOLVED)
             return false;
-        for (int i{0}; i < Nz; ++i)
+        for (int i{ 0 }; i < Nz; ++i)
         {
             m_U(i) = m_solver->solution->x[i];
         }
         return true;
     }
 
-    const Eigen::Matrix<double, Nz, 1>& solution() const
-    {
-        return m_U;
-    }
+    const Eigen::Matrix<double, Nz, 1>& solution() const { return m_U; }
 
 private:
     OSQPSolver* m_solver{ nullptr };
     OSQPInt m_flag{ 0 };
     Eigen::Matrix<double, Nz, 1> m_U;
 };
-}
+} // namespace control_core
 
 #endif

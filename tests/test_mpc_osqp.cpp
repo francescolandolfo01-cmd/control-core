@@ -1,31 +1,30 @@
-#include <gtest/gtest.h>
 #include <control_core/cart_pole.h>
-#include <control_core/state_space.h>
 #include <control_core/dlqr.h>
-#include <control_core/rk4.h>
 #include <control_core/mpc_condensed.h>
 #include <control_core/mpc_osqp.h>
+#include <control_core/rk4.h>
+#include <control_core/state_space.h>
+#include <gtest/gtest.h>
 
-void setupCartPole(Eigen::Matrix<double, 4, 4>& Ad,
-                   Eigen::Matrix<double, 4, 1>& Bd,
-                   Eigen::Matrix<double, 4, 4>& Q,
-                   Eigen::Matrix<double, 1, 1>& R)
+void setupCartPole(Eigen::Matrix<double, 4, 4>& Ad, Eigen::Matrix<double, 4, 1>& Bd,
+                   Eigen::Matrix<double, 4, 4>& Q, Eigen::Matrix<double, 1, 1>& R)
 {
     control_core::CartPoleParams p{};
     Eigen::Matrix<double, 4, 4> A;
     Eigen::Matrix<double, 4, 1> B;
     control_core::cartPoleLinearUpright(p, A, B);
-    control_core::StateSpace<4, 1> ss(A, B, 0.02, Eigen::Matrix<double, 4, 1>::Zero());    // cartPoleLinearUpright → S>
+    control_core::StateSpace<4, 1> ss(
+        A, B, 0.02, Eigen::Matrix<double, 4, 1>::Zero()); // cartPoleLinearUpright → S>
     Ad = ss.Ad();
     Bd = ss.Bd();
     Q = Eigen::Matrix<double, 4, 4>::Zero();
-    Q(0,0) = 1.0;
-    Q(1,1) = 1.0;
-    Q(2,2) = 10.0;
-    Q(3,3) = 1.0;
+    Q(0, 0) = 1.0;
+    Q(1, 1) = 1.0;
+    Q(2, 2) = 10.0;
+    Q(3, 3) = 1.0;
     // i 4 elementi diagonali di Q: 1, 1, 10, 1
     // R = 0.1 con <<
-    R << 0.1;    // Q e R come nel main di prova (si ASSEGNANO: sono parametri &)
+    R << 0.1; // Q e R come nel main di prova (si ASSEGNANO: sono parametri &)
 }
 
 TEST(BoxQpOsqp, LooseBoundMatchesUnconstrained)
@@ -50,10 +49,10 @@ TEST(BoxQpOsqp, LooseBoundMatchesUnconstrained)
     // control_core::BoxQpOsqp<20> qp(mpc.H(), 10.0);
     control_core::BoxQpOsqp<20> qp(mpc.H(), 10.0);
     // q = F x0    (Eigen::Matrix<double, 20, 1>)
-    Eigen::Matrix<double, 20, 1> q = mpc.F()*x0;
+    Eigen::Matrix<double, 20, 1> q = mpc.F() * x0;
     // ASSERT_TRUE(qp.solve(q));
     ASSERT_TRUE(qp.solve(q));
-    // differenza massima tra qp.solution() e mpc.unconstrained(x0) < 1e-6   (.cwiseAbs().maxCoeff())
+    // differenza massima tra qp.solution() e mpc.unconstrained(x0) < 1e-6 (.cwiseAbs().maxCoeff())
     EXPECT_LT((qp.solution() - mpc.unconstrained(x0)).cwiseAbs().maxCoeff(), 1e-6);
 }
 
@@ -75,7 +74,7 @@ TEST(BoxQpOsqp, TightBoundSaturates)
     x0 << 0.0, 0.0, 0.1, 0.0;
     control_core::BoxQpOsqp<20> qp(mpc.H(), 2.0);
     // q = F x0    (Eigen::Matrix<double, 20, 1>)
-    Eigen::Matrix<double, 20, 1> q = mpc.F()*x0;
+    Eigen::Matrix<double, 20, 1> q = mpc.F() * x0;
     // ASSERT_TRUE(qp.solve(q));
     ASSERT_TRUE(qp.solve(q));
     // solution()(0) = 2            tolleranza 1e-6
@@ -107,8 +106,8 @@ TEST(BoxQpOsqp, ClosedLoopBox)
     Eigen::Matrix<double, 4, 1> x = x0;
 
     Eigen::Matrix<double, 20, 1> q = Eigen::Matrix<double, 20, 1>::Zero();
-    int n_sat{0};
-    double u_first{0.0};
+    int n_sat{ 0 };
+    double u_first{ 0.0 };
     // PRIMA del ciclo:
     //   x  = x0                    (Eigen::Matrix<double, 4, 1>)
     //   q                          (Eigen::Matrix<double, 20, 1>)
@@ -123,17 +122,17 @@ TEST(BoxQpOsqp, ClosedLoopBox)
     //   se |u| > 2.0 - 1e-6 → ++n_sat
     //   x = Ad x + Bd u            ← Bd è 4×1, u è uno scalare
 
-    for(int k{0}; k<250; ++k)
+    for (int k{ 0 }; k < 250; ++k)
     {
-        q = mpc.F()*x;
+        q = mpc.F() * x;
         ASSERT_TRUE(qp.solve(q));
         double u{ qp.solution()(0) };
-        if(k == 0)
+        if (k == 0)
             u_first = u;
         EXPECT_LE(std::abs(u), 2.0 + 1e-6);
-        if(std::abs(u) > 2.0 - 1e-6)
+        if (std::abs(u) > 2.0 - 1e-6)
             ++n_sat;
-        x = Ad*x + Bd*u;
+        x = Ad * x + Bd * u;
     }
     // DOPO il ciclo:
     //   u_first = 2                tolleranza 1e-6

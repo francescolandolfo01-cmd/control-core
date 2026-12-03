@@ -1,7 +1,7 @@
-#include <gtest/gtest.h>
+#include <cmath>
 #include <control_core/leso.h>
 #include <control_core/state_space.h>
-#include <cmath>
+#include <gtest/gtest.h>
 #include <optional>
 
 // Riferimenti da tools/ref_leso.py (omega0 = 50, b0 = 2, Ts = 0.001)
@@ -12,19 +12,21 @@ TEST(Leso, DiscretizationMatchesStateSpace)
     control_core::Leso leso(50, 2, 0.001);
     // A (3x3) e B (3x1) del modello esteso, con <<
     Eigen::Matrix<double, 3, 3> A = Eigen::Matrix<double, 3, 3>::Zero();
-    A(0,1) = 1.0;
-    A(1,2) = 1.0;
+    A(0, 1) = 1.0;
+    A(1, 2) = 1.0;
     Eigen::Matrix<double, 3, 1> B = Eigen::Matrix<double, 3, 1>::Zero();
     B(1) = 1.0;
     // StateSpace<3, 1> ss(A, B, 0.001, Eigen::Matrix<double, 3, 1>::Zero())
     control_core::StateSpace<3, 1> ss(A, B, 0.001, Eigen::Matrix<double, 3, 1>::Zero());
     // doppio for su i, j: EXPECT_NEAR(leso.Phi()(i, j), ss.Ad()(i, j), 1e-12)
-    for(int i{0}; i<3; ++i) {
-    	for(int j{0}; j<3; ++j) {
-    		EXPECT_NEAR(leso.Phi()(i, j), ss.Ad()(i, j), 1e-12);
-    	}
+    for (int i{ 0 }; i < 3; ++i)
+    {
+        for (int j{ 0 }; j < 3; ++j)
+        {
+            EXPECT_NEAR(leso.Phi()(i, j), ss.Ad()(i, j), 1e-12);
+        }
         EXPECT_NEAR(leso.Gamma()(i), ss.Bd()(i), 1e-12);
-   }
+    }
     // for su i: EXPECT_NEAR(leso.Gamma()(i), ss.Bd()(i), 1e-12)
 }
 
@@ -43,11 +45,11 @@ TEST(Leso, ErrorMatrixHasTriplePole)
     // leso(50.0, 2.0, 0.001)
     control_core::Leso leso(50, 2, 0.001);
     // beta = e^(−50·0.001)   (variabile locale: tipo + nome)
-    double beta{std::exp(-50*0.001)};
+    double beta{ std::exp(-50 * 0.001) };
     Eigen::Matrix<double, 3, 3> N = Eigen::Matrix<double, 3, 3>::Zero();
-    N = leso.errorMatrix() - beta*Eigen::Matrix<double, 3, 3>::Identity();
+    N = leso.errorMatrix() - beta * Eigen::Matrix<double, 3, 3>::Identity();
     // N (3x3) = leso.errorMatrix() − beta·I,  I = Eigen::Matrix<double, 3, 3>::Identity()
-    EXPECT_LT((N*N*N).cwiseAbs().maxCoeff(), 1e-12);
+    EXPECT_LT((N * N * N).cwiseAbs().maxCoeff(), 1e-12);
     // EXPECT_LT((N*N*N).cwiseAbs().maxCoeff(), 1e-12)
 }
 
@@ -59,8 +61,8 @@ std::optional<int> firstStepWithin(double d, double u, double tol, int maxSteps)
     control_core::Leso leso(50, 2.0, 0.001);
     // pianta: StateSpace<3, 1> con A esteso (come nel primo test), B = [0; 2; 0], x0 = [0; 0; d]
     Eigen::Matrix<double, 3, 3> A = Eigen::Matrix<double, 3, 3>::Zero();
-    A(0,1) = 1.0;
-    A(1,2) = 1.0;
+    A(0, 1) = 1.0;
+    A(1, 2) = 1.0;
     Eigen::Matrix<double, 3, 1> B = Eigen::Matrix<double, 3, 1>::Zero();
     B(1) = 2.0;
     Eigen::Matrix<double, 3, 1> x0 = Eigen::Matrix<double, 3, 1>::Zero();
@@ -73,14 +75,15 @@ std::optional<int> firstStepWithin(double d, double u, double tol, int maxSteps)
     for (int k{ 1 }; k <= maxSteps; ++k)
     {
         // 1. y = x della pianta    2. leso.step(u, y)    3. plant.step(uv)
-	double y{plant.state()(0)};
-	leso.step(u, y);
-	plant.step(uv);
-	
+        double y{ plant.state()(0) };
+        leso.step(u, y);
+        plant.step(uv);
+
         // 4. se |leso.state()(2) − d| < tol → return k;
-	if(std::abs(leso.state()(2) - d) < tol) {
-		return k;
-           }
+        if (std::abs(leso.state()(2) - d) < tol)
+        {
+            return k;
+        }
     }
     return std::nullopt;
 }
@@ -88,11 +91,11 @@ std::optional<int> firstStepWithin(double d, double u, double tol, int maxSteps)
 TEST(Leso, EstimatesConstantDisturbance)
 {
     control_core::Leso leso(50, 2.0, 0.001);
-    double d{-3.0};
+    double d{ -3.0 };
     // stessa pianta con d = −3, u = 0.5, 1000 passi nello stesso ordine
     Eigen::Matrix<double, 3, 3> A = Eigen::Matrix<double, 3, 3>::Zero();
-    A(0,1) = 1.0;
-    A(1,2) = 1.0;
+    A(0, 1) = 1.0;
+    A(1, 2) = 1.0;
     Eigen::Matrix<double, 3, 1> B = Eigen::Matrix<double, 3, 1>::Zero();
     B(1) = 2.0;
     Eigen::Matrix<double, 3, 1> x0 = Eigen::Matrix<double, 3, 1>::Zero();
@@ -101,27 +104,29 @@ TEST(Leso, EstimatesConstantDisturbance)
     // uv (Eigen::Matrix<double, 1, 1>) con uv << u;
     Eigen::Matrix<double, 1, 1> uv = Eigen::Matrix<double, 1, 1>::Zero();
     uv << 0.5;
-    double u{0.5};
-    for(int j{0}; j<1000; ++j) {
-		        double y{plant.state()(0)};
-                        leso.step(u, y);
-        		plant.step(uv);
+    double u{ 0.5 };
+    for (int j{ 0 }; j < 1000; ++j)
+    {
+        double y{ plant.state()(0) };
+        leso.step(u, y);
+        plant.step(uv);
     }
 
-  
-    for(int i{0}; i<3; ++i) {
-		EXPECT_NEAR(leso.state()(i), plant.state()(i), 1e-9);
+    for (int i{ 0 }; i < 3; ++i)
+    {
+        EXPECT_NEAR(leso.state()(i), plant.state()(i), 1e-9);
     }
     // per i da 0 a 2: EXPECT_NEAR(leso.state()(i), plant.state()(i), 1e-9)
 }
 
 TEST(Leso, FirstStepWithinTolerance)
 {
-    // r1 = firstStepWithin(-3.0, 0.5, 1e-3, 1000): ASSERT_TRUE(r1.has_value()), poi EXPECT_EQ(*r1, 252)
-    std::optional<int> r1 { firstStepWithin(-3.0, 0.5, 1e-3, 1000) };
+    // r1 = firstStepWithin(-3.0, 0.5, 1e-3, 1000): ASSERT_TRUE(r1.has_value()), poi EXPECT_EQ(*r1,
+    // 252)
+    std::optional<int> r1{ firstStepWithin(-3.0, 0.5, 1e-3, 1000) };
     ASSERT_TRUE(r1.has_value());
     EXPECT_EQ(*r1, 252);
     // r2 = firstStepWithin(-3.0, 0.5, 1e-3, 200): EXPECT_FALSE(r2.has_value())
-    std::optional<int> r2 { firstStepWithin(-3.0, 0.5, 1e-3, 200) };
+    std::optional<int> r2{ firstStepWithin(-3.0, 0.5, 1e-3, 200) };
     EXPECT_FALSE(r2.has_value());
 }
