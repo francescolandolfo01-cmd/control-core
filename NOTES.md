@@ -1183,3 +1183,50 @@ Giornata corta (inizio a mezzogiorno): box QP su OSQP in C++ spostato a mercoled
 - `fix02.cpp`; benchmark condensato vs sparso; OSQP nella CI (la CI compila con l'opzione OFF).
 
 **Domani**: giovedì 3/12, CI con ASan/UBSan e clang-format, OSQP nella CI, release control-core v0.1.0; poi ROS 2 (pagina Concepts di Jazzy).
+
+## 2026-12-03 (gio) · S6 (recupero S5)
+
+**Fatto**
+- Ripasso a memoria: `fix03.cpp` (`Buffer b{ 5 }` creduto sbagliato; prima correzione `: m_data{n}` → `1`, poi `(5)` cambiato in `main`, infine `: m_data(n)` → `5`; uscita originale `0` spiegata da Claude); `pred03.py` giusto; `grep 'TEST' tests/test_mpc_*.cpp | wc -l` = 5; `grep -r -l 'osqp' python/ccref/*.py` (`-r` superfluo, sesta volta); `~/git-lab/tag-03`: tag annotato al primo colpo (`cat-file -t` → `tag`); `git log -L` con `-G`, `:solve:`, `+N`, senza `/…/` → `'/bool solve(/,+5:…'` → `a3f90ef`.
+- Teoria sanitizer (ASan, UBSan) + 3 domande (ASan giusta; UBSan "tutti gli UB" e indici di array corretti; `-g` spiegato da Claude; `-fno-sanitize-recover` trovato con aiuto). `~/cpp-lab/asan-01`: senza sanitizer `2` / `-2147483648`, nessun errore; ASan → `heap-buffer-overflow` riga 8, exit 1 (correzione proposta prima sul `print`, poi `i < 3`); UBSan → `signed integer overflow`, exit 0; con `-fno-sanitize-recover=all` exit 1. Heap vs stack spiegato da Claude.
+- Teoria clang-format (risposte con aiuto) + `~/cpp-lab/fmt-01`.
+- Pro Git 2.6 + GitHub Releases: domanda 1 giusta, 2 in parte, 3 spiegata. `tag-03`: `v0.0.2`, `tag -n`, `tag -d v0.0.1` (`was 528288b` = oggetto tag, non commit).
+- CMake `CONTROL_CORE_SANITIZE` (`add_compile_options` / `add_link_options`): `build-asan/` Debug + OSQP 32/32. Benchmark con ASan quasi uguale (N = 20: 21.5 / 46.2 µs) perché OSQP non è instrumentato. Fallimento apposta in `test_smoke` → `heap-buffer-overflow` a `test_smoke.cpp:8`, `0 bytes after 12-byte region`; riga vuota rimasta → `git restore`.
+- CI (PR #43): OSQP v1.0.0 da sorgente nel job `build` (mancava `-` in `-DCONTROL_CORE_WITH_OSQP`), job `sanitize`; 4 check verdi (push + pull_request).
+- clang-format: `.clang-format` (LLVM, 4 spazi, Allman), `clang-format -i` su 20 file (+406/−441), 32/32 invariati, commit `style:` separato, job `format`. Main a `bc655bb`.
+- Release `v0.1.0`: tag annotato + GitHub Release (note scritte da Claude), etichetta None, Latest.
+- ROS 2 Basic concepts (nodi, topic, servizi, parametri, CLI): 3 domande giuste; `talker`, `ros2 node list`, `topic list -t`, `topic info`, `topic hz` ≈ 1 Hz.
+
+**Concetti chiave**
+- ASan controlla gli accessi alla memoria (heap/stack overflow, use-after-free, leak). UBSan controlla operazioni non definite (overflow di interi con segno, divisione intera per zero, shift). Tutti e due vedono solo il codice **eseguito** e **compilato con le loro flag** (OSQP in `/usr/local` no).
+- UBSan di default segnala e continua con exit 0 → in CI `-fno-sanitize-recover=all`. `-g` = `file:riga` nel report, `-fno-omit-frame-pointer` = stack trace completo.
+- Stack = variabili locali di dimensione nota al compilatore, liberate alla `}`. Heap = memoria chiesta a runtime (`std::vector`, `MatrixXd`, `osqp_setup`). L'oggetto `v` sta sullo stack, i suoi elementi sullo heap → `heap-buffer-overflow`.
+- `add_compile_options` vale per i target creati **dopo** → prima di `include(CTest)` e di GoogleTest. clang-format: `--dry-run --Werror` = controllo (exit ≠ 0), `-i` = correzione; `.clang-format` cercato risalendo dalle cartelle del file.
+- Tag annotato = oggetto con autore, data e messaggio, per le versioni pubbliche; leggero = segnalibro. `git push` non invia i tag → `git push origin v0.1.0`. Release = pagina di GitHub attaccata a un tag (note + archivi), non viaggia con `clone`. ROS 2: topic = flusso pub/sub anonimo molti-a-molti (segnale Simulink); servizio = richiesta/risposta (chiamata di funzione, mai nel loop veloce); parametro = del nodo, vive quanto il nodo.
+
+**Da rivedere**
+
+*C++*
+- Dopo il nome di una **mia classe**, `{ }` chiama il costruttore (`Buffer b{ 5 }` è giusto). Dopo `std::vector`, `{ n }` = lista di 1 valore, `(n)` = n elementi. Va corretto dove si costruisce il **vettore**, nella lista di inizializzazione.
+- Tipo davanti a un nome di membro nel costruttore = variabile locale che lo nasconde.
+- n elementi → indici 0…n−1 → `i < n`, mai `i <= n`.
+- Un errore di memoria lo segnala ASan da solo: nei test di crash non servono `EXPECT_*`.
+
+*Shell*
+- `grep -r` solo con una **cartella**; con `*.py` la shell ha già espanso i file → `grep -l` (sesta volta).
+- Pattern preciso: `'TEST('`, non `'TEST'`.
+
+*Git*
+- `-L` segue righe di un file, `-G` cerca nel diff di tutto il repo. Regex tra barre: `git log -L '/regex/,+5:percorso/file.h' --oneline`; `N` nei comandi è un segnaposto.
+- `git diff` deve essere vuoto dopo una prova: anche una riga vuota conta → `git restore FILE`.
+
+*CMake / CI*
+- Le opzioni hanno il trattino: `-DNOME=ON`, non `DNOME=ON`.
+- YAML: solo spazi, job allo stesso livello di `build:`; il check obbligatorio si chiama `build`, non rinominarlo.
+- Benchmark mai con i sanitizer né in Debug.
+
+**Consolidati**: tag annotato, forme NumPy (`a[0]` → `(3,)`).
+
+**Rimandati a sabato 5/12**: `fix02.cpp`, benchmark condensato vs sparso, clang-tidy.
+
+**Domani**: venerdì 4/12, ROS 2 client libraries: workspace `colcon`, pacchetto `ament_python`, publisher/subscriber in rclpy dal tutorial Jazzy; poi lo stesso in rclcpp.
