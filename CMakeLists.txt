@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.22)           # versione minima di CMake richiesta
 project(control_core VERSION 0.1.0 LANGUAGES CXX)   # nome del progetto, linguaggio C++
 find_package(Eigen3 3.4 REQUIRED NO_MODULE)
+option(CONTROL_CORE_SANITIZE "ASan + UBSan per test e benchmark" OFF)
+if(CONTROL_CORE_SANITIZE)
+  add_compile_options(-fsanitize=address,undefined  -fno-sanitize-recover=all -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=address,undefined)
+endif()
 
 # La libreria: per ora solo header, quindi INTERFACE (niente da compilare)
 add_library(control_core INTERFACE)
