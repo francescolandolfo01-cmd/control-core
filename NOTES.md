@@ -1230,3 +1230,52 @@ Giornata corta (inizio a mezzogiorno): box QP su OSQP in C++ spostato a mercoled
 **Rimandati a sabato 5/12**: `fix02.cpp`, benchmark condensato vs sparso, clang-tidy.
 
 **Domani**: venerdì 4/12, ROS 2 client libraries: workspace `colcon`, pacchetto `ament_python`, publisher/subscriber in rclpy dal tutorial Jazzy; poi lo stesso in rclcpp.
+
+
+## 2026-12-04 (ven) · P2a – ROS 2 programmazione
+
+Giornata corta (inizio alle 11:30, piano corretto): niente ripasso completo, niente Git nuovo.
+
+**Fatto**
+- Ripasso: solo `--amend` in `~/git-lab/tag-03` (riga aggiunta a un file tracciato, stesso messaggio, hash nuovo).
+- Teoria ROS 2 Jazzy: *About client libraries*, *Using colcon*, *Creating a workspace*, *Creating a package* + 3 domande (1: `source` nella shell corrente giusto, underlay/overlay spiegati da Claude; 2: file dei pacchetti spiegati da Claude; 3: `rcl` giusto, "Python convertito in C" corretto). Letto per sbaglio prima il tutorial pub/sub C++.
+- Workspace `~/ros2_ws`, pacchetto `cartpole_py` (`ament_python`, `rclpy`, `std_msgs`) in `src/cartpole-ros2`. Comando di `ros2 pkg create` del piano sbagliato (nome dopo `--dependencies`).
+- `fake_plant`: `[0, 0, θ, θ̇]` su `/cart_pole/state` (`Float64MultiArray`) a 100 Hz, θ = 0.1 sin(πt). `state_monitor`: θ in gradi a 1 Hz (`throttle_duration_sec`), WARN oltre 5°. Verifiche: `topic hz` ≈ 100 Hz, `echo --once`, WARN, `rqt_graph` `/fake_plant` → `/cart_pole/state` → `/state_monitor`.
+- learncpp 22.6 (`std::shared_ptr`), 20.1 (`std::function`), 20.2 (stack e heap) + 3 domande (1 giusta e completa, 2 a metà, 3 spiegata da Claude).
+- `~/cpp-lab/sp-04/sp04.cpp`: `FakeTopic` con `subscribe`/`publish` e lambda `[log1]` → `1 2 1 2`, `x = 1.5`, `x = 2.5`, `2`. Previsione 4 sbagliata (1, "per valore = nessuna copia"), le altre giuste.
+- Repo locale `~/ros2_ws/src/cartpole-ros2` (`main`): primo commit con 3 `__pycache__/*.pyc` dentro → `.gitignore` con `__pycache__/` + `git rm -r --cached` + `--amend --no-edit` → `3773031`, 12 file.
+
+**Concetti chiave**
+- Underlay = `/opt/ros/jazzy`, overlay = `~/ros2_ws/install` (i miei pacchetti, prioritari): `source install/setup.bash` in ogni terminale nuovo e dopo un build che aggiunge pacchetti. colcon dalla radice del workspace, venv disattivato.
+- `package.xml` sempre (nome, dipendenze); `setup.py` (Python, `console_scripts` = comandi di `ros2 run`) o `CMakeLists.txt` (C++). `setup.py` lo esegue colcon, non io. `--symlink-install`: `.py` senza rebuild, `setup.py` con rebuild.
+- rclpy e rclcpp chiamano `rcl` (C) tramite binding; i tipi `.msg` generano codice per ogni linguaggio e DDS li serializza uguali → Python e C++ sullo stesso topic. Processi diversi si scambiano solo messaggi, non oggetti.
+- `shared_ptr`: le copie condividono un contatore, oggetto distrutto a `use_count` = 0; `make_shared` evita due contatori sullo stesso puntatore. Nodo rclcpp = `SharedPtr` perché `main` ed executor lo possiedono insieme.
+- `std::function` contiene qualsiasi chiamabile con la firma giusta, anche lambda con catture; puntatore a funzione no. Cattura per valore di uno `shared_ptr` = copia = `use_count` + 1, e la lambda salvata tiene vivo l'oggetto.
+
+**Da rivedere**
+
+*ROS 2 / Python*
+- `ros2 pkg create NOME …`: opzione con `[X ...]` (`--dependencies`) prende tutte le parole dopo → nome del pacchetto prima.
+- `colcon` da solo = manca il verbo (`build`, `test`).
+- Copiando dal tutorial: cambiare nome del topic, tipo e contenuto del messaggio (`'topic'`, stringa formattata in `Float64MultiArray.data`): copia-incolla dei nomi (settima volta).
+- `math.sin`, `math.cos`, `math.pi`: in Python servono il modulo davanti.
+- Indice dallo stato `[p, ṗ, θ, θ̇]`: θ = `data[2]`, non `data[0]`.
+- Elementi di una lista con la virgola: due stringhe senza virgola diventano una sola → "`setup()` was never called".
+- `def main` e `if __name__` alla colonna 0, fuori dalla classe.
+
+*C++*
+- Assegnazione: destinazione a sinistra (`m_cb = cb`, non `cb = m_cb`).
+- Chiamare la callback = nome della variabile (`m_cb(x)`); chiamare il metodo in cui sono (`publish(x)`) = ricorsione infinita.
+- Variabile dichiarata in `{ }` non esiste dopo la `}` (`log2`).
+- Lambda: `[cattura](parametri) { corpo }`, senza virgole; `;` dopo `subscribe(…)`.
+- Nome di tipo ≠ oggetto: `log1->count`, non `Logger.count`. `.` per i metodi dello `shared_ptr` (`use_count()`), `->` per i membri dell'oggetto.
+- Cattura per valore di uno `shared_ptr` = copia (+1), per riferimento = nessuna copia.
+
+*Git*
+- Togliere dall'indice e tenere sul disco = `git rm -r --cached CARTELLA`; `git clean -n` / `-f` = cancella dal disco i non tracciati (proposto `git commit -n -f`).
+- Pacchetto Python con `--symlink-install`: `__pycache__/` nel `.gitignore` prima del primo commit; controllare `git status` prima di committare.
+
+**Consolidati**: `--amend --no-edit` partendo dall'indice.
+
+**Domani**: sabato 5/12, rimandati (`fix02.cpp`, benchmark condensato vs sparso in C++, clang-tidy) + servizio e client in rclpy, parametri nel codice di `fake_plant`.
+
