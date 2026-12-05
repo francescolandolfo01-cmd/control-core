@@ -66,7 +66,9 @@ public:
     ~BoxQpOsqp()
     {
         if (m_solver != nullptr)
+        {
             osqp_cleanup(m_solver);
+        }
     }
 
     BoxQpOsqp(const BoxQpOsqp&) = delete;
@@ -76,11 +78,15 @@ public:
     bool solve(const Eigen::Matrix<double, Nz, 1>& q)
     {
         if (m_flag != 0)
+        {
             return false;
+        }
         osqp_update_data_vec(m_solver, q.data(), OSQP_NULL, OSQP_NULL);
         osqp_solve(m_solver);
         if (m_solver->info->status_val != OSQP_SOLVED)
+        {
             return false;
+        }
         for (int i{ 0 }; i < Nz; ++i)
         {
             m_U(i) = m_solver->solution->x[i];
