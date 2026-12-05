@@ -1279,3 +1279,46 @@ Giornata corta (inizio alle 11:30, piano corretto): niente ripasso completo, nie
 
 **Domani**: sabato 5/12, rimandati (`fix02.cpp`, benchmark condensato vs sparso in C++, clang-tidy) + servizio e client in rclpy, parametri nel codice di `fake_plant`.
 
+
+## 2026-12-05 (sab) · P2a – ROS 2 programmazione (recupero)
+
+**Fatto**
+- Ripasso a memoria: `fix02.cpp` → uscita `4` con warning `unused variable 'm_size'`; `m_size` locale corretto dopo il warning (`m_size = n;`), `m_data{ n }` e `i <= m_size` corretti con spiegazione; prima `12` uscito per caso (UB), poi verificato con ASan. Previsione `use_count`: `2` giusto con indizio, `4` giusto, `g()` previsto `4` invece di `3`. `grep -l 'Eigen::Matrix' include/control_core/*.h | wc -l` = 8 al primo colpo, senza `-r`. `git log -L '/cartPoleLinearUpright/,+4:include/control_core/cart_pole.h' --oneline` → `91462fd`, `e1d7e39` al primo colpo. `git clean -d -n` giusto; `git rm --cached build-tidy/` senza `-r`.
+- clang-tidy: teoria (domanda 1 in parte, 2 e 3 spiegate da Claude). `.clang-tidy` (bugprone, performance, modernize-use-override, braces, senza easily-swappable-parameters; `HeaderFilterRegex` su `include/control_core/`), `build-tidy/` con `CMAKE_EXPORT_COMPILE_COMMANDS`. 7 warning: 3 braces in `mpc_osqp.h` corretti (32/32); 3 braces in test e bench lasciati; `bugprone-unchecked-optional-access` in `test_leso.cpp:128` falso positivo (`ASSERT_TRUE` alla riga prima). `CMakelists.txt` creato per sbaglio e cancellato.
+- Recap MPC scritto da Claude: idea dell'orizzonte recedente, derivazione della condensata (predizione, costo, H, F, soluzione libera = LQR con P = DARE, KKT con i vincoli), formulazione sparsa (vincoli di uguaglianza, Kronecker, costati → Riccati), condizionamento.
+- Autovalori di A_d: |λ| = 1, 1, 1.0974, 0.9113 → fattore 1.0974⁴⁰ ≈ 41 ogni 20 passi.
+- `tools/bench_sparse_py.py`, µs per chiamata (setup + solve), sparso / condensato: N = 20 2467 / 583, N = 40 2896 / 1059, N = 60 4754 / 930, N = 80 5433 / `RuntimeError: maximum iterations reached`. cond(H): 1.40e2, 7.38e3, 3.19e5, 1.32e7 (rapporti 52.7, 43.2, 41.5 → 41.1). Diff U_c − U_s: 2.5e-9, 1.1e-5, 4.9e-5.
+- Benchmark sparso in C++ tolto dal piano (non serve per il portfolio).
+- Tutorial Jazzy: servizio/client Python, parametri in una classe (domande saltate, risposte date da Claude).
+- `cartpole_py`: parametro `amplitude` (0.1) letto nel timer, servizio `/fake_plant/reset` (`std_srvs/Trigger`, azzera `t`), nodo `reset_client` (`create_client`, `wait_for_service`, `call_async` + `spin_until_future_complete`). Verifiche: `service list`, `service call` → `success=True, message='t = 0'`, `param set` 0.05 → niente WARN, nome non dichiarato → `Setting parameter failed`, client → `success=True, message=t = 0`. Commit locali `477bb79`, `22830c3`.
+
+**Concetti chiave**
+- clang-format = forma del codice; clang-tidy = analisi statica, compila ogni `.cpp` con le flag di `compile_commands.json` e mostra i warning degli header solo se passano `HeaderFilterRegex`.
+- Condensato: H = 2(S_uᵀQ̄S_u + R̄) ⪰ 2R̄, ma cond(H) ≥ H₀₀ / H_{N−1,N−1} cresce come |λ_max(A)|^{2N} per un sistema instabile → OSQP perde precisione e a N = 80 non converge. Sparso: P_qp = 2·blkdiag(Q, …, P, R, …), la dinamica sta nei vincoli A x_k − x_{k+1} + B u_k = 0 → niente potenze di A, nnz lineare in N. x̄₀ entra in q (condensato) oppure nei primi n elementi di l e u (sparso).
+- In Python lo sparso è più lento perché a ogni chiamata ricostruisce le matrici con scipy e fa il setup di un problema più grande; il benchmark misura setup + solve, non il ciclo online.
+- Servizio rclpy: `create_service(Tipo, nome, callback)`, la callback riceve `(request, response)`, riempie e restituisce `response`. Client: `create_client(Tipo, nome)` con lo stesso nome, `call_async` → future, `spin_until_future_complete`. Parametro: `declare_parameter` con default, `get_parameter(…).value` a ogni giro → modificabile a runtime.
+
+**Da rivedere**
+
+*C++*
+- `std::vector`: `{ n }` = 1 elemento che vale n, `( n )` = n elementi (terza volta).
+- n elementi → `i < n`, mai `i <= n`.
+- Un'espressione nel `return` (`*p + 1`) non modifica niente: solo `=`, `+=`, `++`.
+- Un risultato giusto non prova che il codice sia giusto: con UB può uscire il valore atteso → ASan.
+
+*Python / ROS 2*
+- `for`, `while`, `if`, `def` finiscono con `:`; `not` invece di `!`.
+- Misura del tempo: `t0` prima del `for`, `dt` subito dopo, fuori dal ciclo; nel ciclo solo la chiamata.
+- Valori da confrontare calcolati nello stesso giro dello stesso `for` (forme `(20,)` e `(80,)`).
+- `self` solo dentro i metodi; in `main` il nodo è `node`.
+- `get_logger().info()` vuole una sola stringa → f-string `f'x={x}'`.
+- Nome del client = nome del servizio. `setup.py` cambiato → rebuild + `source`; `.py` con `--symlink-install` → niente rebuild.
+
+*Shell / nano*
+- Riga mancante in `setup.py` e `CMakelists.txt` creato per sbaglio: aprire i file con il percorso completo e controllare che l'asterisco sparisca dopo Ctrl+O.
+- Un comando lento non è bloccato: con `2>/dev/null` non si vede l'avanzamento, aspettare il prompt.
+
+*Git*
+- Cartella → `git rm -r --cached CARTELLA`; file → `git rm --cached FILE`.
+
+**Domani**: lunedì 7/12 (giornata piena), pacchetto `ament_cmake`, publisher/subscriber e servizio in rclcpp, interfacce custom (msg/srv), file launch Python, Pro Git 7.6 Rewriting History (`rebase -i`).
