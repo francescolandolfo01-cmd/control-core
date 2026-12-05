@@ -1,0 +1,2 @@
+Checks: '-*,bugprone-*,performance-*,modernize-use-override,readability-braces-around-statements,-bugprone-easily-swappable-parameters'
+HeaderFilterRegex: 'include/control_core/.*'
