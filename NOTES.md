@@ -1322,3 +1322,48 @@ Giornata corta (inizio alle 11:30, piano corretto): niente ripasso completo, nie
 - Cartella → `git rm -r --cached CARTELLA`; file → `git rm --cached FILE`.
 
 **Domani**: lunedì 7/12 (giornata piena), pacchetto `ament_cmake`, publisher/subscriber e servizio in rclcpp, interfacce custom (msg/srv), file launch Python, Pro Git 7.6 Rewriting History (`rebase -i`).
+
+
+## 2026-12-07 (lun) · P2a – ROS 2 programmazione
+
+**Fatto**
+- Ripasso a memoria: `pred07.cpp` (`vector{ 3 }` vs `( 3 )`); `pred07b.cpp` → `2 7 7`, giusto (precisato da Claude: la cattura per valore copia il puntatore, non l'`int`); `grep -l 'create_' …/*.py | wc -l` = 3 al primo colpo, senza `-r`. `cached-07`: preparazione incompleta (niente `build/`, niente `git init`) → commit `chore: initial` finito nel repo di `~/git-lab`; `git pull` in un repo senza remote; `rm --cached build/` senza `-r`, corretto da solo; `git reset --mixed HEAD~1` lanciato prima di guardare il log (il reflog conferma `26922d0` annullato).
+- Teoria: tutorial Jazzy pub/sub C++, servizio C++, *Creating custom msg and srv files*, learncpp 15.1 (`this`) + 3 domande (1 giusta nella sostanza, 2 a metà: thread unico non saputo, callback bloccante giusta; 3 spiegata da Claude).
+- `cartpole_interfaces` (`ament_cmake`, `rosidl_generate_interfaces`): `msg/CartPoleState` (`x`, `x_dot`, `theta`, `theta_dot`), `srv/GetMaxAngle` (richiesta vuota → `max_theta_deg`, `samples`). Primo build: `Could not find separator '---'` per uno spazio dopo `---`, trovato con `cat -A`.
+- `cartpole_py`: `fake_plant` e `state_monitor` passati a `CartPoleState`. `topic echo` → `The message type … is invalid` in un terminale senza `source` (in `/mnt/c`); `fake_plan` invece di `fake_plant`. Controllo (θ/A)² + (θ̇/(Aπ))² = 1 ok.
+- `cartpole_cpp/state_monitor_cpp` (rclcpp, scheletro più pieno su richiesta): sottoscrive `/cart_pole/state`, pubblica θ in gradi su `/cart_pole/theta_deg`, servizio `~/get_max_angle`. `topic hz` = 100.00 Hz, periodo 8–11 ms, dev. std. 0.37 ms (timer Python di `fake_plant`). Servizio: 5.7296° (= 0.1 rad); `samples` 4141 → 6145 → 1977, coerenti con i timestamp (61.5 s, 19.8 s).
+- `launch/monitor.launch.py` scritto da me: `fake_plant` con `amplitude` 0.05 + `state_monitor_cpp` → 2.8648° (= 0.05 rad), 3218 campioni.
+- Pro Git 7.6 Rewriting History + 3 domande (1 e 2 a metà, 3 sbagliata e spiegata da Claude). `~/git-lab/rebase-i-07`: `fixup` e riordino giusti; `reword` scritto al posto del messaggio, poi corretto.
+- Commit locali in `cartpole-ros2`: `feat(cartpole_interfaces)`, `refactor(cartpole_py)`, `feat(cartpole_cpp)` ×2.
+
+**Concetti chiave**
+- Nodo rclcpp = classe derivata da `rclcpp::Node`; `create_publisher/subscription/service` restituiscono `SharedPtr` da tenere come membri: in una locale vengono distrutti alla `}` del costruttore e la callback non arriva mai (bug silenzioso). `spin(node)` = executor a thread singolo nel thread del `main`: una callback alla volta; una callback lenta blocca le altre e la coda *keep last 10* scarta i messaggi più vecchi.
+- `[this]` cattura il puntatore all'oggetto (come `obj` in un metodo MATLAB) → la lambda chiama i metodi privati e modifica i membri. Messaggio: `.campo` sull'oggetto; `->` su `shared_ptr` (`m_pub->publish(out)`, `response->samples`).
+- `rosidl_generate_interfaces` è una funzione CMake → pacchetto di interfacce sempre `ament_cmake`, separato e usato da Python e C++. `CartPoleState.msg` → `cart_pole_state.hpp` / `from cartpole_interfaces.msg import CartPoleState`. Un topic ha un solo tipo: cambiarlo = cambiare tutti i publisher e subscriber.
+- Launch: `LaunchDescription([Node(package=…, executable=…, parameters=[{'nome': valore}]), …])`; in un pacchetto C++ `install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})` + `exec_depend ros2launch`; con `--symlink-install` modifiche al `.launch.py` senza rebuild.
+- `rebase -i HEAD~N`: gli ultimi N commit, il più vecchio in alto, `HEAD~N` escluso. Si cambia l'azione (prima parola) e l'ordine delle righe; il testo dopo l'hash è ignorato. `squash` unisce al commit sopra e combina i messaggi, `fixup` tiene solo quello sopra. Riscrive gli hash → solo su commit non pushati.
+
+**Da rivedere**
+
+*C++ / ROS 2*
+- Maiuscole nei nomi (`OnState` ≠ `onState`); `;` dopo `RCLCPP_INFO(...)`.
+- Dopo un copia-incolla, per ogni topic: chi pubblica e chi riceve (subscription sul proprio topic di uscita, ottava volta).
+- Salvare la stessa quantità che si confronta (`m_maxDeg = std::abs(deg)`).
+- Ordine in un servizio: riempire la risposta → log → azzerare.
+- Parametri di un nodo nel launch: `parameters=[{'amplitude': 0.05}]`, non `amplitude=0.05`.
+- `The message type … is invalid` = manca `source install/setup.bash` in quel terminale; `Unknown topic` = nessun nodo avviato.
+- Spazi invisibili nei file `.srv`: `cat -A` (`--- $`).
+
+*Shell*
+- Terminale nuovo: `cd ~` e `source ~/ros2_ws/install/setup.bash` (due volte in `/mnt/c` oggi).
+- `ros2 pkg executables PACCHETTO` per i nomi esatti (`fake_plan`).
+
+*Git*
+- Esercizio in cartella nuova: `git status` deve dire `No commits yet` prima del primo commit.
+- `git pull` solo con un remote (`git remote -v`); `not a git repository` = cartella sbagliata (`~/ros2_ws` non è il repo).
+- Prima di `reset` / `rebase`: `git log --oneline -3`.
+- `rebase -i`: `HEAD~N` escluso; azione al posto di `pick`, non del messaggio.
+
+**Consolidati**: `grep -l … *.py | wc -l` senza `-r` (secondo primo colpo).
+
+**Domani**: martedì 8/12 festa. Mercoledì 9/12 colloquio Oversonic: solo ripasso leggero (1 h) di ROS 2. Giovedì 10/12: concorrenza C++ (`std::thread`, `std::mutex`, `std::atomic`), executor e callback group, QoS; plant cart-pole in rclpy + LQR in rclcpp a 500 Hz.
