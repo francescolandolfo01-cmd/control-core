@@ -1367,3 +1367,46 @@ Giornata corta (inizio alle 11:30, piano corretto): niente ripasso completo, nie
 **Consolidati**: `grep -l … *.py | wc -l` senza `-r` (secondo primo colpo).
 
 **Domani**: martedì 8/12 festa. Mercoledì 9/12 colloquio Oversonic: solo ripasso leggero (1 h) di ROS 2. Giovedì 10/12: concorrenza C++ (`std::thread`, `std::mutex`, `std::atomic`), executor e callback group, QoS; plant cart-pole in rclpy + LQR in rclcpp a 500 Hz.
+
+
+## 2026-12-09 (mer) · P2b – Pinocchio (priorità colloqui 15–17/12)
+
+Mattina: primo colloquio Oversonic. Pomeriggio: programma del 10/12 anticipato.
+
+**Fatto**
+- Ripasso: `~/git-lab/rebase-i-10`, `fixup` di `fix: typo in B` in `feat: B` (proposto `HEAD~3`, corretto in `HEAD~2`); `topic echo` senza `source` e senza publisher.
+- `pin` e `mujoco` installati nel venv di `control-core`; test di importazione ok.
+- Teoria Pinocchio: documentazione, cheat sheet, `examples/overview-urdf.py` + 4 domande (1 a metà, 2 non saputa, 3 sbagliata, 4 a metà; spiegate da Claude).
+- `~/pin-lab/dp01/double_pendulum.urdf`: doppio pendolo piano (asse y, masse puntiformi m₁ = 1 a l₁ = 1, m₂ = 0.5 a l₂ = 0.8, frame `tip` con giunto `fixed`); `nq = nv = 2`.
+- Formule a mano con Lagrange: p_tip, J_lin, M(q) (passo 3 controllato con Claude), g(q), C(q,q̇)q̇ (passo 5 controllato con Claude).
+- `dp01.py`: p_tip, J_lin, M, g, h da Pinocchio uguali alle formule (differenze 0 e 1.1e-16) con q = (0.3, 0.5), q̇ = (1.0, 0.5): M = [[2.52206605, 0.67103302], [0.67103302, 0.32]], g = (7.16348514, 2.8149053), h = (6.92377237, 3.00667552). In pin 4.x `crba` restituisce M piena.
+
+**Concetti chiave**
+- `Model` = parametri costanti, condivisibile; `Data` = buffer dei risultati allocato una volta (`createData`), uno per thread → niente allocazioni nel loop.
+- `rnea(q, v, a)` = M(q)a + h(q, v): con a = 0 dà h (gravità compresa), con v = a = 0 dà g(q), non 0. `crba` = M (fino alla 3.x solo il triangolo superiore → `np.triu(M) + np.triu(M, 1).T`).
+- Giunto continuo: nq = 2 (cos θ, sin θ), nv = 1 → si integra con `pin.integrate`, non con `q + v*dt`. Base flottante: nq = 7, nv = 6. In MuJoCo un `hinge` ha nq = 1.
+- `forwardKinematics(q[, v[, a]])` aggiorna i giunti (`oMi`); i frame (`oMf`) solo con `updateFramePlacements`. `getFrameJacobian(…, LOCAL_WORLD_ALIGNED)[:3]` → ṗ_tip = J q̇.
+- M(q) dai coefficienti di T = ½q̇ᵀMq̇ (termine misto senza ½); g = ∂U/∂q; Cq̇ è quadratico in q̇, unico come vettore ma non come matrice C.
+
+**Da rivedere**
+
+*Pinocchio / dinamica*
+- `rnea(q, 0, 0)` = g(q): la gravità resta sempre.
+- ∂U/∂q₁: q₁ compare in **tutti** i link successivi (termine m₂g l₂sin(q₁+q₂) dimenticato).
+- Ogni elemento di C(q,q̇) contiene una velocità; dopo una copia controllare segno e indice (`v[0]`/`v[1]`).
+- Le funzioni di Pinocchio si cercano con `dir(pin)` e `help(pin.nome)`.
+
+*Python*
+- Una funzione restituisce solo ciò che segue `return`.
+- `np.array([a, b])` → (2,); `[[a], [b]]` → (2, 1), e `(2,) − (2, 1)` dà una 2×2 senza errore.
+- `np.sin`, non `sin`; `[q]` nella documentazione = argomento opzionale, non va scritto.
+- Una variabile si usa solo dopo averla calcolata (`M_pin` nel punto 4 prima del punto 3).
+
+*URDF*
+- Ogni `link` dichiarato una sola volta (`tip` duplicato); il giunto `fixed` ha solo `parent`, `child`, `origin`.
+
+*Git / ROS 2*
+- `rebase -i HEAD~N`: N = numero di commit da modificare; `HEAD~N` è la base ed è escluso.
+- `colcon build` costruisce; `source install/setup.bash` attiva l'overlay in ogni terminale nuovo. `does not appear to be published` = manca il nodo publisher.
+
+**Domani**: giovedì 10/12, teoria MuJoCo (MJCF, `mjModel`/`mjData`, `mj_step`, attuatori, contatti); URDF e MJCF del WIP planare (M(q)q̈ + h = Sτ, S = [1; −1]); confronto di M e h tra Pinocchio e MuJoCo (`mj_fullM`, `qfrc_bias`).
