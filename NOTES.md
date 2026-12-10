@@ -1410,3 +1410,46 @@ Mattina: primo colloquio Oversonic. Pomeriggio: programma del 10/12 anticipato.
 - `colcon build` costruisce; `source install/setup.bash` attiva l'overlay in ogni terminale nuovo. `does not appear to be published` = manca il nodo publisher.
 
 **Domani**: giovedì 10/12, teoria MuJoCo (MJCF, `mjModel`/`mjData`, `mj_step`, attuatori, contatti); URDF e MJCF del WIP planare (M(q)q̈ + h = Sτ, S = [1; −1]); confronto di M e h tra Pinocchio e MuJoCo (`mj_fullM`, `qfrc_bias`).
+
+
+## 2026-12-10 (gio) · P2b – MuJoCo + WIP planare (priorità colloqui 15–17/12)
+
+**Fatto**
+- Ripasso: `rnea(q, 0, 0)` = g(q) giusto; forma di (2,) − (2, 1) detta (2, 1) invece di (2, 2) (seconda volta); `rebase -i HEAD~2` giusto.
+- Teoria MuJoCo: Overview, Computation (equazione del moto, tabella), XML Reference, Python Bindings; 3 domande spiegate da Claude.
+- `~/mj-lab/pend01`: pendolo in MJCF, M = 0.2501 e `qfrc_bias` = 1.44952661 = m g l sin q (errori 1e-16 e 0). MuJoCo 4.1: `d.qM` non esiste più (→ `d.M`), `mj_fullM(m, d, M)`.
+- Parametri dalla tesi (`WIPDDPMPCPPdef_craneX7pickplacedef.m`): r = 0.075, m_b = 88.1, l = c_b = 0.264, I_b = 7.504334; `p.m_w`, `p.I_w` sono per ruota (`2*Kw`) → ruota equivalente m_w = 2.42, I_w = 1.046e-2.
+- `~/wip-mujoco-wbc` (locale, `git init`): `models/wip_planar.urdf` (world → cart → chassis → wheel, giunti x, theta, psi revolute con limiti, nq = nv = 3) e `models/wip_planar.xml` (slide + hinge nello stesso body, motor `tau` su psi, nq = nv = 3, nu = 1).
+- `scripts/compare.py` con q_r = (0.4, 0.3), v_r = (1.0, −0.5): Pinocchio vs MuJoCo 5e-15 su M e 3e-14 su h; M_r = TᵀMT e h_r = Tᵀh vs Lagrange a mano 2e-16 e 1e-14; M_r = [[0.519635, 1.666470], [1.666470, 13.644552]], h_r = (−0.128875, −67.427340); `qfrc_actuator` = (0, 0, 1) → S = (1, −1).
+- Prova di caduta (3e) spostata all'11/12.
+
+**Concetti chiave**
+- MuJoCo: M v̇ + c = τ + Jᵀf; `qfrc_bias` = c = `rnea(q, v, 0)` di Pinocchio. Si scrivono `d.qpos` e `d.qvel`, si chiama `mj_forward`, poi si leggono M (sparsa in `d.M` → `mj_fullM`), `qfrc_bias`, `qfrc_actuator`. mjModel/mjData = Model/Data di Pinocchio, ma lo stato sta in mjData.
+- Più giunti nello stesso body MJCF si applicano in ordine; `pos` e `axis` sono nel frame del body. Con `inertiafromgeom="false"` le geom sono solo grafica e collisione.
+- Rotolamento puro: q = (x, θ, ψ) = T (φ, θ), T = [[r, 0], [0, 1], [1, −1]] costante → M_r = TᵀMT, h_r = Tᵀh; la forza del pavimento non lavora sui moti permessi (TᵀQ_c = 0); la coppia sul giunto relativo ψ dà Tᵀ(0, 0, τ) = (τ, −τ) → S = [1; −1].
+- WIP in (φ, θ): M_r = [[(m_w + m_b)r² + I_w, m_b r l cos θ], [·, m_b l² + I_b]], h_r = (−m_b r l sin θ θ̇², −m_b g l sin θ); φ non compare (coordinata ciclica).
+
+**Da verificare nella tesi**
+- I_b = 4.059 + (I_lift + m_lift l_lift²) è costruita all'asse ("about wheel contact"), ma M(2,2) aggiunge `I_b + m_b c_b²` → termine di Steiner contato due volte (inerzia di pitch all'asse 13.64 invece di 7.50 kg·m²). Stesso schema per I_1, I_2, I_3 del braccio. Da decidere prima dell'LQR.
+- c_b = 0.264, ma (66.6·0.231 + 21.5·0.3975)/88.1 = 0.2716.
+
+**Da rivedere**
+
+*Python / NumPy*
+- Broadcasting: le dimensioni si confrontano da destra, uguali oppure 1 → (2,) − (2, 1) = (2, 2), senza errore. Controllare `.shape` prima di sottrarre.
+- Quadrato = `**2` (`dth**2` dimenticato).
+- Variabile da confrontare = la funzione giusta (`reduce` chiamata due volte invece di `M_h_hand`).
+
+*MuJoCo*
+- `mj_forward` dopo aver scritto `qpos`/`qvel` e prima di leggere M e bias (dimenticato → errore 90.52 = massa totale).
+- API cambiate tra versioni: `mujoco.__version__`, `help(mujoco.nome)`, confrontare "supported" con "invoked with".
+
+*XML / URDF*
+- Un elemento = un solo tag con tutti gli attributi, chiuso con `/>` (due `<joint>` = due giunti).
+- `XML_ERROR_MISMATCHED_ELEMENT` = un tag aperto e mai chiuso.
+- Due righe `<inertia>` simili: modificata quella del link sbagliato e `iyy="0"` nel chassis. Controllo: `grep -n -e '<link' -e 'inertia ' FILE`.
+
+*Dinamica*
+- Formule del doppio pendolo copiate per il WIP: sistema diverso, ricavare da capo (copia-incolla, nona volta).
+
+**Domani**: venerdì 11/12, prova di caduta in MuJoCo; decisione su I_b (tesi vs corretta); linearizzazione del WIP ridotto attorno a θ = 0, DLQR, disturbo a impulso, grafici e video; repo pubblico `wip-mujoco-wbc`.
