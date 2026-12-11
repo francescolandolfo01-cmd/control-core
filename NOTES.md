@@ -1453,3 +1453,52 @@ Mattina: primo colloquio Oversonic. Pomeriggio: programma del 10/12 anticipato.
 - Formule del doppio pendolo copiate per il WIP: sistema diverso, ricavare da capo (copia-incolla, nona volta).
 
 **Domani**: venerdì 11/12, prova di caduta in MuJoCo; decisione su I_b (tesi vs corretta); linearizzazione del WIP ridotto attorno a θ = 0, DLQR, disturbo a impulso, grafici e video; repo pubblico `wip-mujoco-wbc`.
+
+
+## 2026-12-11 (ven) · P2b – LQR del WIP planare in MuJoCo (priorità colloqui 15–17/12)
+
+**Fatto**
+- Ripasso: forma di (2,) − (2, 1) = (2, 2) giusta (terza volta), valori non scritti → [[0, 1], [−1, 0]] spiegato; letture di M senza `mj_forward` (seconda volta); righe prima di `ros2 topic echo` non ricordate.
+- Teoria MuJoCo: Computation (soft contact, condim, friction cones), mjData (`ctrl` nu, `qfrc_applied` nv, `xfrc_applied` nbody×6 al CoM in frame mondo), XML `actuator/general` (`ctrlrange`, `ctrllimited`, `gear`) e `body/camera` (`xyaxes`, `trackcom`), notebook ufficiale per `mujoco.Renderer` + 4 domande (spiegate da Claude).
+- Decisione su I_b: 7.504334 è all'asse (al contatto I_com < 0) e la tesi riaggiunge m_b l² → Steiner doppio. Nel modello I_b,com = 1.364116 in URDF e MJCF → M_r(2,2) = 7.504334.
+- MJCF: senza DOF verticale la ruota non poteva rotolare (N ≈ 0 → attrito nullo) → giunto `z`, `qpos` = (x, z, θ, ψ); luce, `ctrlrange` ±40, camera `side`. `compare.py` con `IDX_RED = [0, 2, 3]` e `np.ix_`: Pinocchio vs MuJoCo 3e-17 / 3e-14, a mano 2e-15 / 1e-14, S = (1, −1).
+- `fall_test.py`: θ₀ = 0.02, τ = 0 → θ(0.2) = 0.10579 vs θ₀ cosh(λt) = 0.10610 (0.29 %), scorrimento max 1.4e-4 m.
+- `linearize.py`: A, B analitiche e con differenze centrali su Pinocchio (err 2e-9 / 9e-15); ∂θ̈/∂θ = 138.402 → λ = 11.764 s⁻¹, ∂φ̈/∂θ = −464.606, B = (0, 10.7963, 0, −2.64286).
+- `lqr_sim.py`: ZOH Ts = 0.002 + `dlqr` di `ccref`, Q = diag(1, 1, 100, 1), R = 0.1 → K = [−3.011, −4.423, −228.11, −36.00], max |eig(Ad − BdK)| = 0.99796. θ₀ = 0.05 recuperato in ~1 s (sottoelongazione −0.012 rad); spinta 5 N·s a t = 2 s recuperata con |θ| < 0.02 rad, τ ≈ 1.4 N·m. Picco τ = 20.5 N·m nei primi ms (assestamento del contatto). Scorrimento: offset ~1.5 mm formato nei primi 50 ms, poi costante.
+- `media/lqr_impulse.png` e `.mp4` (`mujoco.Renderer`, 30 fps, `imageio`). Repo pubblico `wip-mujoco-wbc`, push di `main` con 6 commit.
+
+**Concetti chiave**
+- Il contatto genera forza normale solo se il corpo può muoversi lungo la normale: senza DOF verticale N ≈ 0 e niente attrito. Il contatto soft dà uno scorrimento piccolo ma non nullo (mm), da misurare con e = x − r(ψ + θ).
+- Linearizzazione in θ = 0: ∂q̈/∂θ = M₀⁻¹(0, m_b g l)ᵀ, ∂q̈/∂τ = M₀⁻¹S; a τ = 0 θ(t) = θ₀ cosh(λt). Differenze centrali: colonna j = [f(x₀ + εe_j) − f(x₀ − εe_j)] / 2ε, errore O(ε²).
+- `d.ctrl` costante su un `mj_step` → ZOH esatta con Ts = `timestep`; stabilità discreta: max |z| < 1 (`np.max(np.abs(np.linalg.eigvals(Ad - Bd @ K)))`).
+- `xfrc_applied[body] = (forza, coppia)` nel frame mondo al CoM, resta finché non lo azzeri; Jᵀf dà anche il momento su θ.
+- Stato dai sensori φ = ψ + θ; xyaxes = assi x e y dell'immagine nel mondo, la camera guarda lungo −(x × y).
+
+**Da rivedere**
+
+*Python / NumPy*
+- Il risultato di una funzione va assegnato (`M_r, h_r = reduce(M, h)`); `NameError` = riga che lo calcola mancante o cancellata.
+- Forma come tupla: `np.zeros((4, 1))`; `np.diag([…])` con una lista.
+- `print("K =", K)`: le parti separate da virgole.
+- `[0]` si applica a ciò che sta subito a sinistra: `-(K @ x)[0]`, non `-K @ x[0]`.
+- Prima il modulo, poi il massimo: `np.max(np.abs(…))` (anche per l'errore relativo).
+- Variabili di un ciclo (`dx`) restano dopo il ciclo: non riusarle per sbaglio (`u0 + dx`).
+- Variabili usate da più funzioni → a livello di modulo, non dentro `main`.
+- Un nome = una cosa: `x` stato LQR ≠ x del carrello; `R` raggio ≠ `R_lqr`.
+
+*MuJoCo*
+- Scrivi lo stato → `mj_forward` → leggi (seconda volta senza).
+- Cambiata la dimensione di `qpos`: `grep` di tutte le letture `d.qpos`, `d.qvel`, `d.qfrc_…`.
+- Log dopo `mj_step`: rileggere da `d.qpos`, non mescolare valori di prima e di dopo lo step.
+
+*Ambiente*
+- `Command 'pip' not found` = venv non attivo: `source ~/control-core/.venv/bin/activate`.
+- `savefig` non crea cartelle: `mkdir -p media`.
+- Controllare `.gitignore` prima di aggiungere file (`*.mp4` ignorato).
+
+*ROS 2*
+- Terminale nuovo: `cd ~` + `source ~/ros2_ws/install/setup.bash` (non ricordato).
+
+**Consolidati**: forma di un broadcasting (2,) − (2, 1).
+
+**Domani**: sabato 12/12 (4 h), Pinocchio in C++ (`sudo apt install ros-jazzy-pinocchio`, CMake, `crba`/`rnea` sull'URDF del WIP) che verifica M_r e h_r di oggi; inizio del README di `wip-mujoco-wbc` con grafico e video.
