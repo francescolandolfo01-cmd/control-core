@@ -1502,3 +1502,39 @@ Mattina: primo colloquio Oversonic. Pomeriggio: programma del 10/12 anticipato.
 **Consolidati**: forma di un broadcasting (2,) − (2, 1).
 
 **Domani**: sabato 12/12 (4 h), Pinocchio in C++ (`sudo apt install ros-jazzy-pinocchio`, CMake, `crba`/`rnea` sull'URDF del WIP) che verifica M_r e h_r di oggi; inizio del README di `wip-mujoco-wbc` con grafico e video.
+
+
+
+## 2026-12-13 (dom) · P2b – Pinocchio in C++ + README (priorità colloqui 15–17/12)
+
+Programma di sabato 12/12 fatto domenica.
+
+**Fatto**
+- Ripasso: le 4 risposte (`mj_forward` tra scrittura e lettura, `-(K @ x)[0]` e raggio spettrale, `cd` + attivazione del venv, `git rm -r --cached build/`) date da Claude su richiesta, da rifare a memoria.
+- Teoria: README di Pinocchio (sezione ROS, `find_package`), `examples/overview-urdf.cpp`, commenti di `crba.hpp` e `rnea.hpp` + 3 domande (1 a metà: binding Python che simmetrizza non saputo; 2 giusta nella sostanza; 3 a metà: `CMAKE_PREFIX_PATH`, non il workspace).
+- `ros-jazzy-pinocchio` 4.1.0 (dopo `cd ~` e `apt update`); config in `/opt/ros/jazzy/lib/x86_64-linux-gnu/cmake/pinocchio/`.
+- `wip-mujoco-wbc/cpp/CMakeLists.txt` giusto al primo colpo (`find_package(pinocchio)`, `target_compile_features cxx_std_17`, `pinocchio::pinocchio`).
+- `cpp/wip_check.cpp`: `buildModel`, `crba` + simmetrizzazione, `rnea` per h e g, Mr = TᵀMT, hr = Tᵀh, `wipHand` con Lagrange, confronto `cwiseAbs().maxCoeff()`. M = [[90.52, 22.2196, 0], [22.2196, 7.51479, 0.01046], [0, 0.01046, 0.01046]], h = (−1.71833, −67.4273, 0), g = (2.8e-14, −67.4273, 0); Mr = [[0.519635, 1.66647], [1.66647, 7.50433]], hr = (−0.128875, −67.4273); OK con exit code 0, FAIL ed exit code 1 con kIb = 1.0.
+- README di `wip-mujoco-wbc` (scritto da Claude su richiesta): modello, parametri, verifiche, LQR, comandi. PR `feat/cpp-pinocchio-check` con rebase and merge.
+
+**Concetti chiave**
+- `crba` in C++ riempie solo il triangolo superiore di `data.M` (anche in 4.1); il binding Python simmetrizza. Copia + `M.triangularView<Eigen::StrictlyLower>() = M.transpose().triangularView<Eigen::StrictlyLower>()` (MATLAB `triu(M) + triu(M,1)'`).
+- `rnea` e `crba` restituiscono riferimenti a `data.tau` e `data.M`: dichiarare il risultato per valore (`Eigen::VectorXd h{ … }`), altrimenti la chiamata successiva lo sovrascrive.
+- `find_package` cerca `<nome>Config.cmake` nei prefissi standard e in `CMAKE_PREFIX_PATH` (anche in `lib/<arch>/cmake/<nome>/`); `source /opt/ros/jazzy/setup.bash` aggiunge `/opt/ros/jazzy`.
+- Dimensione nota in compilazione → tipo fisso (`Matrix<double, 3, 2>`, `Vector2d`); dimensione dal modello → `VectorXd`/`MatrixXd`. Un argomento di template è una costante di compilazione: `model.nv` non può stare tra `< >`.
+- M simmetrica ⇒ TᵀMT simmetrica per ogni T: una Mr non simmetrica indica subito un errore nella formula.
+
+**Da rivedere**
+
+*C++ / Eigen*
+- `T * qr` con T 3×2 dà 3×1: il tipo del risultato segue le dimensioni (`Vector2d` usato per q).
+- `Eigen::Matrix<double, R, C>`: primo argomento il tipo, poi dimensioni costanti; runtime → `VectorXd::Zero(n)`.
+- `;` dopo ogni istruzione, anche dopo `{ … }` di un'inizializzazione (errore segnalato alla riga dopo).
+- Variabile già creata (`zero`) → usarla, non ricrearla nella chiamata.
+- Mr non simmetrica al primo tentativo: controllare la formula prima di cercare altrove.
+
+*Shell*
+- Terminale nuovo in `/mnt/c/Users/Utente`: `cd ~` prima di tutto (di nuovo).
+- `is not installed` = il comando di installazione non è stato eseguito o è fallito: rileggere l'output di `apt`.
+
+**Domani**: lunedì 14/12 (3 h, margine), 3–4 slide della demo (modello, verifiche, LQR + video), ripasso con il documento "Preparazione secondo colloquio Oversonic" e delle domande di Pinocchio, ripasso a memoria delle 4 domande di oggi.
