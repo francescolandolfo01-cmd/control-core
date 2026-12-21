@@ -1538,3 +1538,43 @@ Programma di sabato 12/12 fatto domenica.
 - `is not installed` = il comando di installazione non è stato eseguito o è fallito: rileggere l'output di `apt`.
 
 **Domani**: lunedì 14/12 (3 h, margine), 3–4 slide della demo (modello, verifiche, LQR + video), ripasso con il documento "Preparazione secondo colloquio Oversonic" e delle domande di Pinocchio, ripasso a memoria delle 4 domande di oggi.
+
+
+
+## 2026-12-21 (lun) · P2b – Concorrenza in C++
+
+Il piano di sabato 19/12 non è stato fatto (report per il laboratorio): i blocchi 1–2 sono stati spostati a oggi.
+
+**Fatto**
+- Ripasso: `cd ~` + `source ~/control-core/.venv/bin/activate` dati da Claude; `ripasso21.py` (`mj_forward` e `(K @ x)[0]` trovati da solo, ordine di `max` e `abs` con indizio); `ripasso21dic.cpp` (3×1 in un `Vector2d`, `n` runtime tra `< >`, `;` mancante, con indizi) → `0.2 0.3 0.1`; `~/git-lab/cached-21` (`.gitignore` da solo, `-r` di `git rm -r --cached` con indizio).
+- Teoria: `std::thread`, data race, `std::mutex` + `std::lock_guard`, `std::atomic` + 3 domande (1 a metà, 2 spiegata da Claude, 3 giusta nella sostanza).
+- `~/cpp-lab/thread-19/race.cpp`: due thread, 1 000 000 incrementi ciascuno. Senza sincronizzazione 1335081, 1538032, 1439230 invece di 2000000; mutex e atomic sempre 2000000. Tempi senza ottimizzazione: race 4.2 ms, atomic 32.3 ms, mutex 148.6 ms. Con `-O2` anche race dà 2000000, ma ThreadSanitizer segnala lo stesso la data race.
+- `~/cpp-lab/thread-19/shared_state.cpp`: classe `SharedState` con `set`/`get`, controllo (θ/A)² + (θ̇/(Aω))² = 1. Letture incoerenti senza mutex: 487 su 381319, 468 su 585177, 1372 su 463425; con mutex 0 in 3 lanci. ThreadSanitizer pulito con il mutex.
+
+**Concetti chiave**
+- Data race = due thread sulla stessa variabile, almeno uno scrive, nessuna sincronizzazione → comportamento indefinito. `++c` = leggi, somma, scrivi: se due thread leggono lo stesso valore, un incremento si perde.
+- `std::lock_guard` prende il mutex nel costruttore e lo rilascia nel distruttore, alla `}`, anche con un `return` anticipato (RAII, come `osqp_cleanup`).
+- `std::atomic` basta per una variabile singola (contatore, flag di stop). Per valori che devono restare coerenti (θ e θ̇) serve un mutex e un solo `get()` che copia tutto lo stato: due getter separati, ognuno con il suo lock, danno una coppia incoerente senza data race, e ThreadSanitizer non la vede.
+- `mutable` sul mutex: `get() const` può prendere il lock e continua a proteggere `m_state`.
+- Nel loop di controllo: lock → copia dello stato → rilascio → calcolo di u.
+
+**Da rivedere**
+
+*C++*
+- Lambda: `auto nome = [cattura](parametri) { corpo };` con `=`, `()` e `;` finale.
+- Ogni `std::thread` vuole `join()` prima della `}`, altrimenti `terminate called without an active exception`.
+- Getter: `Tipo get() const { return m_x; }`, nessun parametro, `const` dopo le parentesi (terza volta).
+- Costruttore = nome della classe, nessun tipo, gira una volta; `set` = metodo `void`, si chiama quante volte serve.
+- Verso del confronto (`< 1e-9` invece di `> 1e-9`): contava le letture coerenti. Contatore strano → provare totale − contatore.
+- Il tipo a sinistra segue le dimensioni del risultato: `T * qr` è 3×1 (seconda volta).
+- Un risultato giusto non prova che non ci sia una data race → ThreadSanitizer.
+
+*Python*
+- Raggio spettrale: `np.max(np.abs(…))`, prima il modulo (seconda volta).
+
+*Shell / Git*
+- Venv: `source <progetto>/.venv/bin/activate`.
+- `git rm -r --cached CARTELLA` (terza volta senza `-r`).
+- ThreadSanitizer in WSL: `unexpected memory mapping` → `setarch -R ./programma`.
+
+**Domani**: martedì 22/12, executor, callback group e QoS in ROS 2 (`cartpole_cpp/executor_demo`); poi LQR del cart-pole in rclcpp a 500 Hz. Da correggere in `wip-mujoco-wbc`: `wipHand` in `cpp/wip_check.cpp` ignora `qr` e `vr`, manca la stampa `FAIL`.
