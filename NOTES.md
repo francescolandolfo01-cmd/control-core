@@ -1578,3 +1578,43 @@ Il piano di sabato 19/12 non è stato fatto (report per il laboratorio): i blocc
 - ThreadSanitizer in WSL: `unexpected memory mapping` → `setarch -R ./programma`.
 
 **Domani**: martedì 22/12, executor, callback group e QoS in ROS 2 (`cartpole_cpp/executor_demo`); poi LQR del cart-pole in rclcpp a 500 Hz. Da correggere in `wip-mujoco-wbc`: `wipHand` in `cpp/wip_check.cpp` ignora `qr` e `vr`, manca la stampa `FAIL`.
+
+
+
+## 2026-12-26 (sab) · P2b – Executor, callback group e QoS in ROS 2
+
+Giorno di festa usato per recuperare il piano del 22/12 (22–24/12 non fatti, nessuna voce). Blocco 4 rimandato a domenica 27/12.
+
+**Fatto**
+- Ripasso: `rip26.cpp` (`;` dopo la lambda e `t2.join()` trovati da solo; `int get() const` + `mutable std::mutex` con indizi) → `2000`; raggio spettrale giusto; u scritto `-k*x` invece di `-(K @ x)[0, 0]`; `~/git-lab/cached-26` e righe del terminale ROS 2 fatti.
+- Teoria ROS 2 Jazzy: About Executors, Using Callback Groups, About QoS Settings + 3 domande (1 giusta nella sostanza, 2 spiegata da Claude, 3 compatibilità giusta ma RELIABLE scelto per lo stato a 500 Hz → BEST_EFFORT).
+- `cartpole_cpp/src/executor_demo.cpp` (eseguibile `executor_demo_cpp`): timer 10 ms + servizio `~/slow` (`std_srvs/Trigger`, 200 ms), parametri `multi` e `separate_group`, `m_ticks` `std::atomic<int>`. Gap del timer: A (single, stesso gruppo) 207.6 ms; B (multi, stesso gruppo) 208.2 ms; C (single, gruppi diversi) 212.8 ms, più un 135.6 ms dovuto a WSL; D (multi, gruppi diversi) nessun gap, ticks 545 → 713 → 869.
+- QoS da CLI: pub `best_effort` + echo `reliable` → nessun messaggio; echo `best_effort` → ok; `ros2 topic info -v`.
+- `wip-mujoco-wbc`: bug di `wipHand` dimostrato con qr = (0.4, 0.7) (FAIL); corretto (θ = qr(1), θ̇ = vr(1), `std::sin`, stampa `FAIL`) → OK con (0.4, 0.7) e (0.4, 0.3), FAIL con `kIb = 1.0`. PR `fix/wiphand-args`.
+
+**Concetti chiave**
+- Executor = chi esegue le callback. `SingleThreadedExecutor`: una alla volta; una callback lenta blocca anche i timer e le scadenze perse non si recuperano.
+- `MutuallyExclusive` = una callback del gruppo alla volta (gruppo di default del nodo); `Reentrant` = anche in parallelo. Parallelismo reale solo con `MultiThreadedExecutor` **e** gruppi diversi (o `Reentrant`).
+- Callback in parallelo che condividono membri = data race come con `std::thread` → `std::atomic` per una variabile, mutex + un solo `get()` per uno stato coerente.
+- QoS: pub RELIABLE + sub BEST_EFFORT compatibili, il contrario no. Stato ad alta frequenza: BEST_EFFORT, KEEP_LAST depth 1 (`SensorDataQoS`): conta il campione più recente, ritrasmettere aggiunge latenza.
+- `create_wall_timer`/`create_service` restituiscono uno `SharedPtr`: se non lo salvi in un membro, vengono distrutti subito. `ros2 run` vuole il nome del target CMake; il servizio prende il nome del nodo.
+
+**Da rivedere**
+
+*C++*
+- Getter `const` che prende un lock → `mutable std::mutex` (quarta volta sul getter).
+- Callback = funzione, non stringa: `[this]() { onTimer(); }`; callback di servizio con i parametri (request, response).
+- `bool` senza virgolette: `"true"` compila e vale `true` (anche `"false"`).
+- Numero → testo: `std::to_string(n)`, non `std::string(n)`.
+- `std::chrono`: `.count()` per avere il `double`; non confrontare `double` e durata; `now` letto una sola volta.
+- Nome del parametro ROS ≠ variabile C++: `get_parameter("nome").as_bool()`.
+- Log: `RCLCPP_WARN(get_logger(), "gap: %.1f ms", dt)`.
+
+*Python*
+- Prodotto matrice-vettore con `@`, non `*`: (1, 4) * (4, 1) dà (4, 4) senza errore; da (1, 1) a scalare → `[0, 0]`.
+
+*ROS 2*
+- `ros2 run <pacchetto> <target>`; in caso di dubbio `ros2 pkg executables <pacchetto>`.
+- Stato a 500 Hz: BEST_EFFORT, non RELIABLE.
+
+**Domani**: domenica 27/12, blocco 4 del piano del 22/12: `plant_sim_cpp` (`rk4Step` + `cartPoleDynamics`, `SensorDataQoS`, 500 Hz), `lqr_controller_cpp` (Q = diag(1, 1, 10, 1), R = 0.1, Ts = 0.002 → K ≈ [−3.1149, −5.6376, −45.559, −10.296]), `balance.launch.py`; poi rosbag2, PlotJuggler, jitter e CI di `cartpole-ros2`.
