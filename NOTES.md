@@ -1618,3 +1618,50 @@ Giorno di festa usato per recuperare il piano del 22/12 (22–24/12 non fatti, n
 - Stato a 500 Hz: BEST_EFFORT, non RELIABLE.
 
 **Domani**: domenica 27/12, blocco 4 del piano del 22/12: `plant_sim_cpp` (`rk4Step` + `cartPoleDynamics`, `SensorDataQoS`, 500 Hz), `lqr_controller_cpp` (Q = diag(1, 1, 10, 1), R = 0.1, Ts = 0.002 → K ≈ [−3.1149, −5.6376, −45.559, −10.296]), `balance.launch.py`; poi rosbag2, PlotJuggler, jitter e CI di `cartpole-ros2`.
+
+
+
+## 2026-12-28 (lun) · P2b – Cart-pole LQR in rclcpp a 500 Hz
+
+Blocco 4 del piano del 22/12 (domenica 27/12 non fatto). Ripasso rimandato.
+
+**Fatto**
+- `cartpole-ros2` trovato in `~/ros2_ws/src/cartpole-ros2` (`find ~/ros2_ws -name .git`); cancellato `executor_demo.cppnano` vuoto; branch `feat/lqr-balance`, fast-forward su main.
+- `cartpole_cpp/src/plant_sim.cpp` (`plant_sim_cpp`): parametro `theta0` (default 0.1), `cartPoleDynamics` + `rk4Step<4, 1>` con lambda `[this](x, u)`, timer 2 ms, pub `/cart_pole/state` (`CartPoleState`) e sub `/cart_pole/force` (`Float64`) con `SensorDataQoS`. `ros2 topic hz`: 499.9 Hz, std 0.13 ms, max 7 ms (WSL). Senza controllore θ diverge.
+- `cartpole_cpp/src/lqr_controller.cpp` (`lqr_controller_cpp`): `cartPoleLinearUpright` → `StateSpace<4, 1>` (ZOH, Ts = 0.002) → `dlqr<4, 1>` con Q = diag(1, 1, 10, 1), R = 0.1, tol 1e-9 → K = [−3.1149, −5.6376, −45.5594, −10.2964]; u = −K x nel callback dello stato.
+- `launch/balance.launch.py`: θ₀ = 0.05 portato a |θ| < 1e-3 in circa 3 s.
+- Primo comando ricevuto: F = 4.007 N invece di −K₃θ₀ ≈ 2.3 N: il controllore si collega circa 0.1 s dopo l'impianto, e nel frattempo θ = θ₀ cosh(λt), λ = √((M + m)g/(Ml)) = 4.646 s⁻¹ → a 0.12 s θ ≈ 0.058, θ̇ ≈ 0.136 → u ≈ 4.0 N.
+- CMake: `find_package(Eigen3)`, include da `$ENV{HOME}/control-core/include`, `target_link_libraries(… Eigen3::Eigen)`; `<depend>eigen</depend>` in `package.xml`.
+
+**Concetti chiave**
+- Il namespace di un messaggio è il pacchetto che lo definisce, lo stesso dell'`#include`: `std_msgs/msg/float64.hpp` → `std_msgs::msg::Float64`; `cartpole_interfaces/msg/cart_pole_state.hpp` → `cartpole_interfaces::msg::CartPoleState`.
+- La lambda passata a `rk4Step` deve usare i suoi argomenti `x`, `u`: RK4 la chiama con stati intermedi. Con `m_x` dentro, k1 = k2 = k3 = k4 → Eulero.
+- `rclcpp::spin` = SingleThreadedExecutor: `onForce` e `onTimer` mai in parallelo → `m_u` senza mutex.
+- Template con tipi Eigen: argomenti espliciti (`rk4Step<4, 1>`, `dlqr<4, 1>`).
+- All'avvio impianto e controllore non sono sincronizzati: la scoperta DDS lascia circa 0.1 s di anello aperto.
+
+**Da rivedere**
+
+*C++ / rclcpp*
+- Namespace dei messaggi: sbagliato tre volte (`cartpole_interfaces::msg::Float64`, `std_msgs::msg::CartPoleState` due volte). Guardare l'`#include` prima di scrivere il tipo.
+- `a{ b }` / `a = b`: il valore va da destra a sinistra (`theta0{ m_x[2] }` al contrario).
+- Membro già dichiarato → nel costruttore solo `m_x(2) = …`, senza tipo (altrimenti shadowing).
+- Lambda: parametri con il tipo e `return` (prima versione senza tipi, con `m_x`/`m_u` e senza `return`).
+- `SharedPtr` → `msg->campo`, non `msg.campo`.
+- `RCLCPP_INFO`/`RCLCPP_ERROR(get_logger(), "formato", …)`: il logger come primo argomento.
+- Oggetto messaggio: `std_msgs::msg::Float64()`, con le parentesi.
+- `Eigen::Matrix<double, 1, 1> R = 0.1;` non compila → `R << 0.1;`.
+- Copia-incolla: `StateMonitor` nel `main` di `plant_sim` (decima volta: rileggere i nomi).
+- `−` (U+2212) copiato da un testo formattato → `stray '\342'`: i segni si riscrivono dalla tastiera; controllo con `grep -nP '[^\x00-\x7F]' file`.
+- Elementi Eigen con `()`: `m_x(2)`, `m_u(0)`.
+
+*ROS 2 / build*
+- `<depend>X</depend>` = `build_depend` + `build_export_depend` + `exec_depend`: una forma sola, altrimenti `redundant`.
+- Molti errori di compilazione → correggere solo il primo e ricompilare.
+- `ros2 topic echo` avviato prima del publisher → serve il tipo: `ros2 topic echo /topic std_msgs/msg/Float64 …`.
+- `git status` in `~` → `not a git repository`: prima trovare il repo.
+
+*Python*
+- NOT logico: `not` in Python, `!` in C++, `~` in MATLAB; `~` in Python e C++ è il NOT bit a bit.
+
+**Domani**: martedì 29/12, ripasso rimandato di oggi; rosbag2 di `balance.launch.py`, PlotJuggler (θ, F, primo comando circa 0.1 s dopo l'avvio), jitter del loop Python vs C++; repo pubblico `cartpole-ros2` con README e CI (`colcon build` + `colcon test`).
