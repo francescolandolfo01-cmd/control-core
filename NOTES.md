@@ -1665,3 +1665,52 @@ Blocco 4 del piano del 22/12 (domenica 27/12 non fatto). Ripasso rimandato.
 - NOT logico: `not` in Python, `!` in C++, `~` in MATLAB; `~` in Python e C++ è il NOT bit a bit.
 
 **Domani**: martedì 29/12, ripasso rimandato di oggi; rosbag2 di `balance.launch.py`, PlotJuggler (θ, F, primo comando circa 0.1 s dopo l'avvio), jitter del loop Python vs C++; repo pubblico `cartpole-ros2` con README e CI (`colcon build` + `colcon test`).
+
+
+
+## 2026-12-29 (mar) · P2b – Test, rosbag2, PlotJuggler, jitter e CI di cartpole-ros2
+
+**Fatto**
+- Ripasso: `rip29.cpp` (`R << 0.1` e `mutable std::mutex` trovati da solo; shadowing di `m_x` e verso di `m_x(2) = theta0` con indizio; `std::to_string` non ricordato) → `theta = 0.050000 R = 0.1`; `rip29.py` giusto al primo colpo ((2, 2), −1.0, √2, False); `~/git-lab/cached-29` con `git rm -r --cached build/` al primo colpo; echo di `/cart_pole/force` prima del publisher con il tipo `std_msgs/msg/Float64`.
+- Teoria ROS 2 Jazzy: Running Tests from the Command Line, Writing Basic Tests with C++ with GTest, ament_cmake "Linting and Testing" + 3 domande (tutte a metà, spiegate da Claude).
+- `colcon test` sul workspace: corretti flake8 (W391 in `balance.launch.py`; 14 errori in `cartpole_py`: import inutilizzati e in ordine sbagliato, righe vuote, rientro in `setup.py`, `theta`/`dtheta` ricalcolati), lint_cmake (spazi a fine riga) e xmllint (`member_of_group` prima dei `test_depend`) in `cartpole_interfaces`; `uncrustify` disattivato (`set(ament_cmake_uncrustify_FOUND TRUE)`, stile clang-format); `cartpole_py/fake_plant.py` vuoto e tracciato dal 7/12 rimosso con `git rm`.
+- `cartpole_cpp/test/test_lqr_gain.cpp` (`ament_add_gtest`): `MatchesReference` (K = [−3.1149, −5.6376, −45.5594, −10.2964], tol 1e-4) e `ClosedLoopStable` (raggio spettrale di Ad − BdK < 1), `ASSERT_TRUE` sulla convergenza di `dlqr`; fallimento apposta con K(0, 2) = −45.0.
+- `ros2 bag record` avviato prima di `balance.launch.py` → `~/bags/balance_01` (3149 stati, 3132 forze); PlotJuggler (`ros-jazzy-plotjuggler-ros`, MCAP, publish time) con θ e F, `media/balance.png`.
+- `fake_plant` con parametro `rate_hz` (Ts = 1/rate_hz per timer e integrazione). `tools/jitter.py` con `rosbag2_py.SequentialReader`, a 500 Hz su circa 30 s: rclpy media 2.000 ms, σ 0.104 ms, p99 2.269 ms, max 4.154 ms, 2 > 3 ms su 15911; rclcpp media 2.000 ms, σ 0.117 ms, p99 2.352 ms, max 3.786 ms, 13 su 17982.
+- Avvio di `balance.launch.py`: primo comando 32 ms dopo il primo stato (circa 0.1 s il 28/12) → F₀ atteso ≈ −K₃θ − K₄θ̇ ≈ 2.66 N.
+- `cartpole-ros2` pubblico: CI in `ros:jazzy-ros-base` (control-core clonato in `$HOME`, rosdep, `colcon build`, `colcon test` + `colcon test-result`); README in inglese scritto da Claude su richiesta (modello, LQR, grafico, tabella dei tempi, test, comandi); PR `feat/test-ci-readme` con rebase and merge; `main` protetto con check `build`.
+
+**Concetti chiave**
+- `colcon test` esegue i test e salva gli XML in `build/<pkg>/test_results/`, uscendo con 0 anche se falliscono; il verdetto è `colcon test-result --verbose` (exit ≠ 0 con fallimenti). In CI servono entrambi. I risultati di un test tolto restano in `build/` → `colcon test-result --delete-yes`.
+- `ament_lint_auto_find_test_dependencies()` registra un test per ogni linter nei `<test_depend>` (gruppo `ament_lint_common`); `set(ament_cmake_<linter>_FOUND TRUE)` prima della chiamata lo salta. Con `-DBUILD_TESTING=OFF` il blocco dei test non viene compilato né registrato.
+- `package.xml` formato 3: metadati → tutti i `*_depend` → `member_of_group` → `export`.
+- Jitter = σ(Δt). Con un callback leggero (µs contro 2 ms) rclpy e rclcpp hanno jitter uguale entro il rumore: domina l'OS (WSL2, kernel non RT) e DDS. C++ serve quando il callback pesa (MPC, QP) o con garanzie real-time.
+- L'avvio di nodi separati non è deterministico (scoperta DDS da 30 a 100 ms): impianto che aspetta un subscriber (`count_subscribers()`) o lifecycle node.
+
+**Da rivedere**
+
+*C++*
+- Numero → testo: `std::to_string(x)` (seconda volta; ripasso tra 3 giorni).
+- `CartPoleParams` è un tipo: prima l'oggetto (`control_core::CartPoleParams p{};`), poi lo si passa; argomenti nell'ordine della firma `(p, A, B)`.
+- Metodi con le parentesi: `sys.Ad()`, non `sys.Ad`.
+- Tipo come nella firma: `int maxIter`, non `double`.
+- Uscite passate per riferimento (`P`, `K`) dichiarate prima della chiamata; `K` resta zero se `dlqr` non converge → `ASSERT_TRUE(ok)` prima di usarlo.
+
+*Python*
+- `:` dopo `while`/`if`; il blocco è il rientro: `if` dentro il `while` (prima versione con l'`if` dopo il ciclo).
+- Segnaposto `...` dello scheletro stampati come testo; `source di` dal commento finito nella CI (copia-incolla senza adattare, undicesima volta).
+- flake8 di ROS 2: apici singoli, spazio dopo la virgola, righe ≤ 99 caratteri.
+
+*Shell / ROS 2*
+- `cp` non crea la cartella di destinazione → `mkdir -p` (come `savefig`).
+- Percorso con spazi tra virgolette; `C:\…` → `/mnt/c/…`.
+- Un nodo gira finché non lo fermi: la verifica si fa da un altro terminale (`ros2 topic hz`); il traceback `KeyboardInterrupt` dopo Ctrl+C è normale.
+- Correzioni in nano: salvare (Ctrl+O, Invio, Ctrl+X) e ricontrollare con il linter sul singolo file.
+
+*Git*
+- Titoli dei commit all'imperativo (`ignore`, non `ignored`).
+- Branch già spinto: correzione con un commit nuovo + `git push`, non `--amend`.
+
+**Consolidati**: `git rm -r --cached CARTELLA` (primo colpo, da confermare la prossima volta); `ros2 topic echo` con il tipo quando il publisher non c'è.
+
+**Domani**: mercoledì 30/12, inizio P2c: API C di MuJoCo da un programma C++ con CMake (installazione della release, `mj_loadXML`, `mj_step` su `models/wip_planar.xml` di `wip-mujoco-wbc`), poi primo nodo rclcpp che fa girare MuJoCo e pubblica `joint_states`.
