@@ -1749,3 +1749,49 @@ Sessione sospesa alle 19:45: blocchi 3 (`MjSim` + `mj_fall`) e 4 (nodo `mujoco_s
 - Cartelle annidate: `mkdir -p`, non `cd` in una cartella che non esiste.
 
 **Domani**: giovedì 31/12 (mezza giornata), ripasso; esito dell'installazione e `mj_versionString()`; learncpp 27.4–27.5 + `exc.cpp`; `MjSim` + `mj_fall`. Nodo `mujoco_sim_cpp` a sabato 2/1.
+
+## 2027-01-02 (sab) · P2c – MuJoCo da C++ e primo nodo rclcpp
+
+31/12 non fatto (nessuna voce). Eccezioni (learncpp 27.4–27.5, `exc.cpp`) spostate a lunedì 4/1.
+
+**Fatto**
+- Ripasso: `rip02.cpp` (tipo passato al posto dell'oggetto, `step` senza parentesi, `std::to_string` trovati da solo; getter `const` con indizio) → `t = 0.200000`; include e campi di `sensor_msgs/msg/JointState` spiegati da Claude; `mj_delete…` scritti come dichiarazioni invece che come chiamate (ordine giusto), `error_sz` creduto la dimensione dell'errore (seconda volta); `mkdir -p` al primo colpo, `git init` + add + commit dati da Claude.
+- Voce NOTES del 30/12 ricostruita da Claude e pubblicata (PR `docs/notes-30`).
+- MuJoCo 4.2.0 in `~/opt/mujoco-4.2.0` (`lib/libmujoco.so`, `include/mujoco/mujoco.h`).
+- `wip-mujoco-wbc/cpp/mj_sim.h`: classe `MjSim` (`mj_loadXML` + `mj_makeData` nel costruttore, `mj_deleteData` + `mj_deleteModel` con controllo di `nullptr` nel distruttore, copia `= delete`, `ok()`, `error()`, getter/setter di qpos, qvel, ctrl, `forward()`, `step()`).
+- `cpp/mj_fall.cpp`: caduta libera (τ = 0, θ₀ = 0.02 rad, 100 passi da 2 ms) → t = 0.2, θ = 0.10579 contro θ₀ cosh(λt) = 0.106101, errore 0.293 %, exit 0: uguale a `fall_test.py`. CMake con `find_library` e `MODEL_PATH` come definizione di compilazione. ASan pulito; distruttore commentato → `detected memory leaks`; file inesistente → messaggio di MuJoCo, exit 1. `.gitignore`: `build*/`.
+- `ros/wip_mujoco_sim` (ament_cmake, collegato in `~/ros2_ws/src` con `ln -s`): nodo `mujoco_sim_cpp` con parametro `theta0`, timer 2 ms (`setCtrl(0, 0.0)` → `step()`), `/joint_states` con `SensorDataQoS` a circa 500 Hz; senza controllo θ = 3.39 rad, x ≈ −4 m. Errore `libmujoco.so.4.2.0: cannot open shared object file` (exit 127) dopo l'installazione → `INSTALL_RPATH`.
+
+**Concetti chiave**
+- RAII su una API C: ciò che si crea (`mj_loadXML`, `mj_makeData`) si libera nel distruttore in ordine inverso; copia vietata, altrimenti due distruttori liberano gli stessi puntatori. Da fuori si usano solo i metodi della classe, mai l'API C.
+- I membri si costruiscono prima del corpo del costruttore: `MjSim m_sim{ MODEL_PATH };` ha già caricato il modello quando il nodo controlla `m_sim.ok()`.
+- Indici: `qpos`/`qvel` per coordinata di giunto (nq = nv = 4), `ctrl` per attuatore (nu = 1). Fuori dall'array = comportamento indefinito, nessun errore del compilatore. Prima il comando, poi `mj_step`.
+- RPATH: dalla cartella `build/` l'eseguibile trova le librerie esterne; la copia installata da `install(TARGETS …)` no → `set_target_properties(… PROPERTIES INSTALL_RPATH …)`.
+- Per τ = 0 intorno a θ = 0: θ̈ = λ²θ, λ² = m_b g l · M_r,11 / det M_r(0) → λ = 11.764 s⁻¹, θ(t) = θ₀ cosh(λt).
+
+**Da rivedere**
+
+*C++*
+- Getter `const` dopo le `()` (quinta e sesta volta: `time()` nel ripasso, `Error()` in `MjSim`).
+- Metodo = oggetto + punto + parentesi: `!sim.ok()`, non `!ok`.
+- `puntatore->campo[i]`: `m_data->ctrl[i]`, non `ctrl->qvel[i]`.
+- Dichiarazione ≠ chiamata: `void mj_deleteData(mjData* d);` è la firma, nel codice si scrive `mj_deleteData(m_data);`.
+- Argomenti nell'ordine della firma: `setCtrl(int i, double v)` → `setCtrl(0, 0.0)`.
+- Nomi copiati senza adattarli (dodicesima e tredicesima volta): `sim` invece di `m_sim` nel nodo, `thSim`/`thLin` invece di `th_mj`/`th_lin`, `m_jointPub` invece di `m_statePub`. Prima di compilare: Ctrl+W sul vecchio nome in nano.
+- `std::to_string(x)` giusto al primo colpo: ripasso tra 7 giorni.
+
+*ROS 2*
+- `#include "sensor_msgs/msg/joint_state.hpp"` → `sensor_msgs::msg::JointState`; campi `header`, `name`, `position`, `velocity`, `effort`.
+- `RCLCPP_ERROR(get_logger(), "%s", testo.c_str())`: logger e formato (seconda volta).
+- `declare_parameter` non crea la variabile: subito dopo `get_parameter("nome").as_double()`.
+- `rclcpp::SensorDataQoS`, con la S maiuscola.
+
+*MuJoCo*
+- `error_sz` = capacità del buffer, non lunghezza del messaggio (seconda volta).
+
+*Git*
+- Repo nuovo: `git init` → modifica → `git add` → `git commit -m "tipo: verbo all'imperativo"`.
+
+**Consolidati**: `mkdir -p` per le cartelle annidate (primo colpo, da confermare la prossima volta).
+
+**Domani**: lunedì 4/1 (3 h), learncpp 27.4–27.5 + `exc.cpp`; `mujoco_sim_cpp` con subscriber della coppia (`Float64` su `/wip/tau`, `SensorDataQoS`) → `setCtrl(0, tau)`; poi nodo `wip_lqr_cpp` con K = [−3.011, −4.423, −228.11, −36.00] e stato (φ, φ̇, θ, θ̇) da `/joint_states`.
