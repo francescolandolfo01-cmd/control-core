@@ -1714,3 +1714,38 @@ Blocco 4 del piano del 22/12 (domenica 27/12 non fatto). Ripasso rimandato.
 **Consolidati**: `git rm -r --cached CARTELLA` (primo colpo, da confermare la prossima volta); `ros2 topic echo` con il tipo quando il publisher non c'è.
 
 **Domani**: mercoledì 30/12, inizio P2c: API C di MuJoCo da un programma C++ con CMake (installazione della release, `mj_loadXML`, `mj_step` su `models/wip_planar.xml` di `wip-mujoco-wbc`), poi primo nodo rclcpp che fa girare MuJoCo e pubblica `joint_states`.
+
+## 2026-12-30 (mer) · P2c – API C di MuJoCo ed eccezioni
+
+Sessione sospesa alle 19:45: blocchi 3 (`MjSim` + `mj_fall`) e 4 (nodo `mujoco_sim_cpp`) non fatti.
+
+**Fatto**
+- Ripasso: `rip30.cpp` (chiesto come passare `Params` al costruttore e come misurare con `steady_clock`; `std::to_string` da solo) → `J = 0.200000`, 2.2e-4 s (stima di 1e-5 troppo bassa: conta il `std::cout` sul terminale WSL); Python giusto (0.3486…, 44); shell/Git: `cd` prima di `mkdir` (intendeva `mkdir -p`), add/commit/push con indizio, `std_msgs::msg::jointState` invece di `sensor_msgs::msg::JointState`.
+- Teoria MuJoCo, API C (Simulation: Initialization, Simulation loop, Data layout, Errors) + 3 domande: 1 `NULL` giusto, `error_sz` creduto la lunghezza dell'errore; 2 ordine di deallocazione invertito, report di ASan creduto "deallocazione sbagliata" (è `detected memory leaks`); 3 indice di θ in `qpos` = 2 giusto, nq = nv attribuito a Eulero (dipende dal tipo di giunto).
+- MuJoCo 4.2.0 scaricato in `~/opt` (esito da verificare con `find`).
+- learncpp 27.1–27.3 (perché le eccezioni, `throw`/`try`/`catch`, eccezioni e funzioni, stack unwinding). 27.4–27.5, domande ed `exc.cpp` non fatti.
+
+**Concetti chiave**
+- `mj_loadXML(file, vfs, error, error_sz)` restituisce `NULL` se fallisce e scrive il messaggio nel buffer `error`, di capacità `error_sz`.
+- `mjData` si crea da un `mjModel` e ne dipende: prima `mj_deleteData`, poi `mj_deleteModel`. Senza deallocazione ASan segnala `detected memory leaks`.
+- `qpos`/`qvel` seguono l'ordine dei giunti nell'XML: nel WIP (x, z, θ, ψ), quindi θ = `qpos[2]`.
+- nq = nv per `slide` e `hinge` (1 e 1); `ball` (4 e 3) e `free` (7 e 6) usano un quaternione → nq > nv, come in Pinocchio.
+- Stack unwinding: un'eccezione risale le funzioni chiamanti fino al primo `catch` compatibile e distrugge le variabili locali lungo la strada (i distruttori vengono chiamati).
+
+**Da rivedere**
+
+*C++*
+- Misura del tempo: `auto t0{ std::chrono::steady_clock::now() };` … `std::chrono::duration<double>(t1 - t0).count()` in secondi.
+- Oggetto di parametri: prima lo si crea, poi lo si passa al costruttore.
+
+*ROS 2*
+- Namespace del messaggio = pacchetto dell'`#include` (quarta volta): `sensor_msgs/msg/joint_state.hpp` → `sensor_msgs::msg::JointState`.
+
+*MuJoCo*
+- `error_sz` = capacità del buffer, non lunghezza del messaggio.
+- Ordine: `mj_deleteData` poi `mj_deleteModel`.
+
+*Shell*
+- Cartelle annidate: `mkdir -p`, non `cd` in una cartella che non esiste.
+
+**Domani**: giovedì 31/12 (mezza giornata), ripasso; esito dell'installazione e `mj_versionString()`; learncpp 27.4–27.5 + `exc.cpp`; `MjSim` + `mj_fall`. Nodo `mujoco_sim_cpp` a sabato 2/1.
